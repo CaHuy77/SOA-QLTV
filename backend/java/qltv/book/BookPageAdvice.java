@@ -1,6 +1,8 @@
 package qltv.book;
 
-import jakarta.servlet.http.HttpServletRequest;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,19 +10,21 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
+import qltv.borrow.service.BorrowService;
 
 @ControllerAdvice
 public class BookPageAdvice {
 
     private final BookService bookService;
     private final JdbcTemplate jdbcTemplate;
+    private final BorrowService borrowService;
 
-    public BookPageAdvice(BookService bookService, JdbcTemplate jdbcTemplate) {
+    public BookPageAdvice(BookService bookService, JdbcTemplate jdbcTemplate,
+                          BorrowService borrowService) {
         this.bookService = bookService;
         this.jdbcTemplate = jdbcTemplate;
+        this.borrowService = borrowService;
     }
 
     @ModelAttribute
@@ -62,6 +66,8 @@ public class BookPageAdvice {
         Page<Book> data = bookService.search(q, categoryId, publishYear, page);
 
         model.addAttribute("data", data);
+        model.addAttribute("copyCounts", borrowService.copyCountsOf(
+                data.getContent().stream().map(Book::getId).toList()));
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("categoryId", categoryId);
         model.addAttribute("publishYear", publishYear);
