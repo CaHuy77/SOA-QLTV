@@ -319,259 +319,236 @@
            3b. CHỨC NĂNG ĐANG PHÁT TRIỂN  (books, borrows, resources, statistics)
                Khi làm xong chức năng nào thì thay bằng section thật.
            ============================================================= -->
-		   <section th:if="${view == 'resources' or view == 'statistics'}">
-		     <h3 class="mb-1" th:text="${title}"></h3>
-		     <div class="text-secondary small mb-4">Chức năng này đang được phát triển</div>
-		     <div class="panel p-5 text-center text-secondary">Sắp ra mắt</div>
-		   </section>
-	 
-		   <!-- =============================================================
-		        7. QUẢN LÝ PHIẾU MƯỢN & LỊCH SỬ GIAO DỊCH  (view = borrows)
-		        ============================================================= -->
-		   <section th:if="${view == 'borrows'}">
+           <section th:if="${view == 'resources' or view == 'statistics'}">
+           <h3 class="mb-1" th:text="${title}"></h3>
+        <div class="text-secondary small mb-4">Chức năng này đang được phát triển</div>
+        <div class="panel p-5 text-center text-secondary">Sắp ra mắt</div>
+      </section>
 
-		     <!-- Tiêu đề và nút mở Modal lập phiếu (giống trang Tài khoản / Độc giả / Sách) -->
-		     <div class="d-flex justify-content-between align-items-start mb-3">
-		       <div>
-		         <h3 class="mb-0">Quản lý phiếu mượn</h3>
-		         <div class="text-secondary small">Quản lý mượn trả sách và lịch sử giao dịch thư viện</div>
-		       </div>
-		       <button class="btn btn-primary"
-		               th:if="${roleCode == 0 or roleCode == 1}"
-		               data-bs-toggle="modal"
-		               data-bs-target="#borrowModal">
-		         + Lập phiếu mượn
-		       </button>
-		     </div>
+            <!-- =============================================================
+           MƯỢN / TRẢ SÁCH  (view = borrows)
+           canManage = true với Quản trị viên và Thủ thư; Độc giả chỉ xem phiếu của mình
+           ============================================================= -->
+      <section th:if="${view == 'borrows'}">
 
-		     <!-- Thanh tìm kiếm và lọc (giống trang Quản lý sách) -->
-		     <form th:action="@{/borrows}" method="get" class="row g-2 mb-3">
-		       <div class="col-md-5">
-		         <input type="text"
-		                name="q"
-		                th:value="${q}"
-		                class="form-control"
-		                placeholder="Tìm theo mã phiếu, độc giả, tên sách, mã vạch...">
-		       </div>
-		       <div class="col-md-3">
-		         <select name="status" class="form-select">
-		           <option value="">Tất cả trạng thái</option>
-		           <option value="BORROWING" th:selected="${status == 'BORROWING'}">Đang mượn</option>
-		           <option value="OVERDUE" th:selected="${status == 'OVERDUE'}">Quá hạn</option>
-		           <option value="RETURNED" th:selected="${status == 'RETURNED'}">Đã trả</option>
-		         </select>
-		       </div>
-		       <div class="col-md-2 d-flex gap-2">
-		         <button type="submit" class="btn btn-primary">Lọc</button>
-		         <a th:href="@{/borrows}" class="btn btn-outline-secondary">Xóa lọc</a>
-		       </div>
-		     </form>
+        <div class="d-flex justify-content-between align-items-start mb-3">
+          <div>
+            <h3 class="mb-0">Quản lý phiếu mượn</h3>
+            <div class="text-secondary small"
+                 th:text="${canManage} ? 'Lập phiếu mượn, ghi nhận trả sách và theo dõi sách quá hạn' : 'Các phiếu mượn của bạn'"></div>
+          </div>
+          <button th:if="${canManage}" type="button" class="btn btn-primary"
+                  data-bs-toggle="modal" data-bs-target="#borrowModal"
+                  onclick="openBorrowAdd()">+ Lập phiếu mượn</button>
+        </div>
 
-		     <!-- Tab chuyển đổi giữa Phiếu mượn và Lịch sử giao dịch -->
-		     <ul class="nav nav-tabs mb-3" role="tablist">
-		       <li class="nav-item" role="presentation">
-		         <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-borrows" type="button">
-		           Danh sách phiếu mượn
-		         </button>
-		       </li>
-		       <li class="nav-item" role="presentation">
-		         <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-transactions" type="button">
-		           Lịch sử giao dịch
-		         </button>
-		       </li>
-		     </ul>
+        <!-- Tìm kiếm và lọc trạng thái -->
+        <form th:action="@{/borrows}" method="get" class="row g-2 mb-3">
+          <div class="col-md-5" th:if="${canManage}">
+            <input type="text" name="q" th:value="${q}" class="form-control"
+                   placeholder="Tìm theo mã hoặc tên độc giả...">
+          </div>
+          <div class="col-md-3">
+            <select name="status" class="form-select" onchange="this.form.submit()">
+              <option value="">Tất cả trạng thái</option>
+              <option value="BORROWING" th:selected="${status == 'BORROWING'}">Đang mượn</option>
+              <option value="OVERDUE" th:selected="${status == 'OVERDUE'}">Quá hạn</option>
+              <option value="RETURNED" th:selected="${status == 'RETURNED'}">Đã trả</option>
+            </select>
+          </div>
+          <div class="col-auto">
+            <button class="btn btn-outline-primary">Tìm</button>
+            <a th:href="@{/borrows}" class="btn btn-outline-secondary">Xóa lọc</a>
+          </div>
+        </form>
 
-		     <div class="tab-content">
+        <!-- Danh sách phiếu mượn -->
+        <div class="panel">
+          <table class="table table-hover align-middle">
+            <thead>
+              <tr>
+                <th>Mã phiếu</th><th>Độc giả</th><th>Sách mượn</th><th>Ngày mượn</th>
+                <th>Hạn trả</th><th>Đã trả</th><th>Trạng thái</th><th class="text-end">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="b : ${data.content}">
+                <td class="text-primary" th:text="'#' + ${b.id}"></td>
+                <td>
+                  <div th:text="${b.readerName}"></div>
+                  <small class="text-secondary" th:text="${b.readerCode}"></small>
+                </td>
+                <td th:text="${#strings.listJoin(b.bookTitles, ', ')}"></td>
+                <td th:text="${#temporals.format(b.borrowDate, 'dd/MM/yyyy')}"></td>
+                <td th:text="${#temporals.format(b.dueDate, 'dd/MM/yyyy')}"></td>
+                <td th:text="${b.returnedItems} + '/' + ${b.totalItems}"></td>
+                <td>
+                  <span class="badge text-bg-primary" th:if="${b.status.name() == 'BORROWING'}">Đang mượn</span>
+                  <span class="badge text-bg-danger" th:if="${b.status.name() == 'OVERDUE'}">Quá hạn</span>
+                  <span class="badge text-bg-success" th:if="${b.status.name() == 'RETURNED'}">Đã trả</span>
+                </td>
+                <td class="text-end text-nowrap">
+                  <a class="btn btn-sm btn-outline-secondary"
+                     th:href="@{/borrows(viewId=${b.id}, q=${q}, status=${status}, page=${data.number})}">Xem</a>
+                </td>
+              </tr>
+              <tr th:if="${data.empty}">
+                <td colspan="8" class="text-center text-secondary py-4">Không có phiếu mượn nào</td>
+              </tr>
+            </tbody>
+          </table>
 
-		       <!-- TAB 1: DANH SÁCH PHIẾU MƯỢN -->
-		       <div class="tab-pane fade show active" id="tab-borrows">
-		         <div class="panel">
-		           <div class="table-responsive">
-		             <table class="table table-hover align-middle mb-0">
-		               <thead>
-		                 <tr>
-		                   <th>Mã phiếu</th>
-		                   <th>Độc giả</th>
-		                   <th>Thủ thư lập</th>
-		                   <th>Ngày mượn</th>
-		                   <th>Hạn trả</th>
-		                   <th>Trạng thái</th>
-		                   <th class="text-end">Thao tác</th>
-		                 </tr>
-		               </thead>
-		               <tbody>
-		                 <tr th:each="b : ${borrows}">
-		                   <td class="text-primary fw-semibold" th:text="${'PM-' + b.id}"></td>
-		                   <td>
-		                     <span class="avatar" th:text="${#strings.substring(b.reader.fullName, 0, 1)}"></span>
-		                     <span th:text="${b.reader.fullName}"></span>
-		                     <div class="small text-secondary" th:text="${b.reader.readerCode}"></div>
-		                   </td>
-		                   <td th:text="${b.librarian != null ? b.librarian.fullName : '—'}"></td>
-		                   <td th:text="${b.borrowDate}"></td>
-		                   <td th:text="${b.dueDate}"></td>
-		                   <td>
-		                     <span class="badge text-bg-warning" th:if="${b.status == 'BORROWING'}">Đang mượn</span>
-		                     <span class="badge text-bg-danger" th:if="${b.status == 'OVERDUE'}">Quá hạn</span>
-		                     <span class="badge text-bg-success" th:if="${b.status == 'RETURNED'}">Đã trả</span>
-		                   </td>
-		                   <td class="text-end text-nowrap">
-		                     <button type="button"
-		                             class="btn btn-sm btn-outline-info"
-		                             data-bs-toggle="modal"
-		                             data-bs-target="#viewBorrowModal"
-		                             th:data-code="${'PM-' + b.id}"
-		                             th:data-reader="${b.reader.readerCode + ' - ' + b.reader.fullName}"
-		                             th:data-librarian="${b.librarian != null ? b.librarian.fullName : '—'}"
-		                             th:data-borrowdate="${b.borrowDate}"
-		                             th:data-duedate="${b.dueDate}"
-		                             th:data-status="${b.status == 'RETURNED' ? 'Đã trả' : (b.status == 'OVERDUE' ? 'Quá hạn' : 'Đang mượn')}"
-		                             onclick="viewBorrow(this)">
-		                       Xem
-		                     </button>
+          <div class="d-flex justify-content-between align-items-center p-3 border-top border-secondary-subtle">
+            <small class="text-secondary">Hiển thị <b th:text="${data.numberOfElements}"></b> trên
+              <b th:text="${data.totalElements}"></b> phiếu</small>
+            <ul class="pagination pagination-sm mb-0" th:if="${data.totalPages > 1}">
+              <li class="page-item" th:each="i : ${#numbers.sequence(0, data.totalPages - 1)}"
+                  th:classappend="${i == data.number} ? 'active'">
+                <a class="page-link" th:href="@{/borrows(q=${q}, status=${status}, page=${i})}"
+                   th:text="${i + 1}"></a>
+              </li>
+            </ul>
+          </div>
+        </div>
 
-		                     <form th:if="${(roleCode == 0 or roleCode == 1) and (b.status == 'BORROWING' or b.status == 'OVERDUE')}"
-		                           th:action="@{'/borrows/return/' + ${b.id}}"
-		                           method="post"
-		                           class="d-inline"
-		                           onsubmit="return confirm('Xác nhận độc giả đã trả sách cho phiếu này?')">
-		                       <button type="submit" class="btn btn-sm btn-outline-success">Trả sách</button>
-		                     </form>
-		                   </td>
-		                 </tr>
-		                 <tr th:if="${#lists.isEmpty(borrows)}">
-		                   <td colspan="7" class="text-center text-secondary py-4">Không có phiếu mượn phù hợp</td>
-		                 </tr>
-		               </tbody>
-		             </table>
-		           </div>
+        <!-- Modal chi tiết phiếu + ghi nhận trả sách (chỉ có khi URL có viewId) -->
+        <div class="modal fade" id="borrowDetailModal" tabindex="-1"
+             th:if="${detail != null}" data-autoshow="true">
+          <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h5 class="modal-title" th:text="'Phiếu mượn #' + ${detail.id}"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              </div>
+              <div class="modal-body">
+                <div class="row mb-3">
+                  <div class="col-md-6 mb-2">
+                    <div class="text-secondary small">Độc giả</div>
+                    <div><b th:text="${detail.readerCode}"></b> - <span th:text="${detail.readerName}"></span></div>
+                  </div>
+                  <div class="col-md-6 mb-2">
+                    <div class="text-secondary small">Thủ thư lập phiếu</div>
+                    <div th:text="${detail.librarianName}"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="text-secondary small">Ngày mượn</div>
+                    <div th:text="${#temporals.format(detail.borrowDate, 'dd/MM/yyyy')}"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="text-secondary small">Hạn trả</div>
+                    <div th:text="${#temporals.format(detail.dueDate, 'dd/MM/yyyy')}"></div>
+                  </div>
+                  <div class="col-md-4">
+                    <div class="text-secondary small">Trạng thái</div>
+                    <span class="badge text-bg-primary" th:if="${detail.status.name() == 'BORROWING'}">Đang mượn</span>
+                    <span class="badge text-bg-danger" th:if="${detail.status.name() == 'OVERDUE'}">Quá hạn</span>
+                    <span class="badge text-bg-success" th:if="${detail.status.name() == 'RETURNED'}">Đã trả</span>
+                  </div>
+                </div>
 
-		           <div class="d-flex justify-content-between align-items-center p-3 border-top border-secondary-subtle">
-		             <small class="text-secondary">
-		               Hiển thị <b th:text="${#lists.size(borrows)}"></b> phiếu mượn
-		             </small>
-		           </div>
-		         </div>
-		       </div>
+                <table class="table align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Sách</th><th>Mã vạch</th><th>Ngày trả</th><th>Trạng thái</th>
+                      <th class="text-end" th:if="${canManage}">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr th:each="i : ${detail.items}">
+                      <td th:text="${i.bookTitle}"></td>
+                      <td th:text="${i.barcode}"></td>
+                      <td th:text="${i.returnDate != null} ? ${#temporals.format(i.returnDate, 'dd/MM/yyyy')} : '—'"></td>
+                      <td>
+                        <span class="badge text-bg-primary" th:if="${i.status.name() == 'BORROWING'}">Đang mượn</span>
+                        <span class="badge text-bg-success" th:if="${i.status.name() == 'RETURNED'}">Đã trả</span>
+                        <span class="badge text-bg-secondary" th:if="${i.status.name() == 'LOST'}">Mất</span>
+                      </td>
+                      <td class="text-end" th:if="${canManage}">
+                        <form th:if="${i.status.name() == 'BORROWING'}"
+                              th:action="@{/borrows/{id}/items/{itemId}/return(id=${detail.id}, itemId=${i.itemId})}"
+                              method="post" class="d-inline">
+                          <button class="btn btn-sm btn-outline-success">Trả cuốn này</button>
+                        </form>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="modal-footer">
+                <form th:if="${canManage and detail.status.name() != 'RETURNED'}"
+                      th:action="@{/borrows/{id}/return(id=${detail.id})}" method="post"
+                      onsubmit="return confirm('Ghi nhận trả tất cả sách còn lại của phiếu này?')">
+                  <button class="btn btn-success">Trả tất cả</button>
+                </form>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+              </div>
+            </div>
+          </div>
+        </div>
 
-		       <!-- TAB 2: LỊCH SỬ GIAO DỊCH -->
-		       <div class="tab-pane fade" id="tab-transactions">
-		         <div class="panel">
-		           <div class="table-responsive">
-		             <table class="table table-hover align-middle mb-0">
-		               <thead>
-		                 <tr>
-		                   <th>Mã GD</th>
-		                   <th>Mã phiếu</th>
-		                   <th>Độc giả</th>
-		                   <th>Mã vạch</th>
-		                   <th>Tên sách</th>
-		                   <th>Ngày mượn</th>
-		                   <th>Ngày trả</th>
-		                   <th>Tiền phạt</th>
-		                   <th>Trạng thái</th>
-		                 </tr>
-		               </thead>
-		               <tbody>
-		                 <tr th:each="item : ${borrowItems}">
-		                   <td class="text-primary fw-semibold" th:text="${'GD-' + item.id}"></td>
-		                   <td th:text="${'PM-' + item.borrow.id}"></td>
-		                   <td>
-		                     <span class="avatar" th:text="${#strings.substring(item.borrow.reader.fullName, 0, 1)}"></span>
-		                     <span th:text="${item.borrow.reader.fullName}"></span>
-		                   </td>
-		                   <td><span class="badge text-bg-secondary" th:text="${item.bookCopy.barcode}"></span></td>
-		                   <td class="fw-semibold" th:text="${item.bookCopy.book.title}"></td>
-		                   <td th:text="${item.borrow.borrowDate}"></td>
-		                   <td th:text="${item.returnDate != null ? item.returnDate : '—'}"></td>
-		                   <td th:text="${item.fine + ' đ'}"></td>
-		                   <td>
-		                     <span class="badge text-bg-warning" th:if="${item.status == 'BORROWING'}">Đang mượn</span>
-		                     <span class="badge text-bg-success" th:if="${item.status == 'RETURNED'}">Đã trả</span>
-		                   </td>
-		                 </tr>
-		                 <tr th:if="${#lists.isEmpty(borrowItems)}">
-		                   <td colspan="9" class="text-center text-secondary py-4">Không có lịch sử giao dịch</td>
-		                 </tr>
-		               </tbody>
-		             </table>
-		           </div>
+        <!-- Modal lập phiếu mượn (chỉ nhân viên). Nếu lập phiếu lỗi, modal tự mở lại và giữ dữ liệu đã chọn -->
+        <div class="modal fade" id="borrowModal" tabindex="-1" th:if="${canManage}"
+             th:data-autoshow="${reopenCreate != null}">
+          <div class="modal-dialog modal-lg">
+            <form id="borrowForm" class="modal-content" th:action="@{/borrows/save}" method="post">
+              <div class="modal-header">
+                <h5 class="modal-title">Lập phiếu mượn</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+              </div>
+              <div class="modal-body">
+                <div class="alert alert-danger" id="borrowFormError"
+                     th:if="${reopenCreate != null and error != null}" th:text="${error}"></div>
 
-		           <div class="d-flex justify-content-between align-items-center p-3 border-top border-secondary-subtle">
-		             <small class="text-secondary">
-		               Hiển thị <b th:text="${#lists.size(borrowItems)}"></b> giao dịch
-		             </small>
-		           </div>
-		         </div>
-		       </div>
+                <div class="mb-3">
+                  <label class="form-label">Độc giả</label>
+                  <select name="readerId" id="borrowReader" class="form-select" required>
+                    <option value="">-- Chọn độc giả --</option>
+                    <option th:each="r : ${readerOptions}" th:value="${r.id}"
+                            th:text="${r.readerCode + ' - ' + r.fullName}"
+                            th:selected="${formReaderId != null and formReaderId == r.id}"></option>
+                  </select>
+                </div>
 
-		     </div>
+                <div class="d-flex justify-content-between align-items-end mb-2">
+                  <label class="form-label mb-0">Sách muốn mượn</label>
+                  <small class="text-secondary">Đã chọn <b id="borrowPickedCount">0</b>/<span th:text="${maxItems}"></span> cuốn</small>
+                </div>
+                <input type="text" id="borrowBookSearch" class="form-control mb-2"
+                       placeholder="Lọc theo tên sách..." oninput="filterBorrowBooks(this)">
 
-		     <!-- Modal lập phiếu mượn (giống Modal thêm độc giả / thêm sách) -->
-		     <div class="modal fade" id="borrowModal" tabindex="-1">
-		       <div class="modal-dialog">
-		         <form class="modal-content" th:action="@{/borrows/create}" method="post">
-		           <div class="modal-header">
-		             <h5 class="modal-title">Lập phiếu mượn mới</h5>
-		             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-		           </div>
-		           <div class="modal-body">
-		             <div class="mb-3">
-		               <label class="form-label">Độc giả</label>
-		               <select name="readerId" class="form-select" required>
-		                 <option value="">-- Chọn độc giả --</option>
-		                 <option th:each="r : ${readers}"
-		                         th:value="${r.id}"
-		                         th:text="${r.readerCode + ' - ' + r.fullName}"></option>
-		               </select>
-		             </div>
+                <div id="borrowBookList" class="border rounded p-2" style="max-height: 260px; overflow-y: auto;">
+                  <label class="book-pick d-flex justify-content-between align-items-center py-1 px-1"
+                         th:each="b : ${bookOptions}" th:data-title="${b.title}">
+                    <span>
+                      <input type="checkbox" name="bookIds" class="form-check-input me-2"
+                             th:value="${b.id}" th:disabled="${b.available == 0}"
+                             th:checked="${formBookIds != null and #lists.contains(formBookIds, b.id)}"
+                             onchange="updateBorrowCount()">
+                      <span th:text="${b.title}" th:classappend="${b.available == 0} ? 'text-secondary'"></span>
+                    </span>
+                    <span class="badge text-bg-success" th:if="${b.available > 0}"
+                          th:text="'Còn ' + ${b.available}"></span>
+                    <span class="badge text-bg-secondary" th:unless="${b.available > 0}">Hết sách</span>
+                  </label>
+                  <div class="text-center text-secondary py-3" th:if="${#lists.isEmpty(bookOptions)}">
+                    Chưa có sách trong thư viện
+                  </div>
+                </div>
+                <div class="form-text">
+                  Hạn trả là <span th:text="${loanDays}"></span> ngày kể từ hôm nay.
+                  Hệ thống tự gán một bản sao còn trống cho mỗi cuốn.
+                </div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
+                <button type="submit" class="btn btn-primary">Lập phiếu</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
 
-		             <div class="mb-3">
-		               <label class="form-label">Bản sao sách (Mã vạch có sẵn)</label>
-		               <select name="bookCopyId" class="form-select" required>
-		                 <option value="">-- Chọn mã vạch sách --</option>
-		                 <option th:each="c : ${availableCopies}"
-		                         th:value="${c.id}"
-		                         th:text="${c.barcode + ' - ' + c.book.title}"></option>
-		               </select>
-		             </div>
 
-		             <div class="mb-3">
-		               <label class="form-label">Hạn trả sách</label>
-		               <input type="date" name="dueDate" class="form-control" required>
-		             </div>
-		           </div>
-		           <div class="modal-footer">
-		             <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
-		             <button type="submit" class="btn btn-primary">Lưu phiếu mượn</button>
-		           </div>
-		         </form>
-		       </div>
-		     </div>
-
-		     <!-- Modal xem chi tiết phiếu mượn -->
-		     <div class="modal fade" id="viewBorrowModal" tabindex="-1">
-		       <div class="modal-dialog">
-		         <div class="modal-content">
-		           <div class="modal-header">
-		             <h5 class="modal-title">Chi tiết phiếu mượn <span id="vbCode" class="text-primary"></span></h5>
-		             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-		           </div>
-		           <div class="modal-body">
-		             <div class="mb-2"><span class="text-secondary">Độc giả:</span> <b id="vbReader"></b></div>
-		             <div class="mb-2"><span class="text-secondary">Thủ thư lập phiếu:</span> <b id="vbLibrarian"></b></div>
-		             <div class="mb-2"><span class="text-secondary">Ngày mượn:</span> <b id="vbBorrowDate"></b></div>
-		             <div class="mb-2"><span class="text-secondary">Hạn trả:</span> <b id="vbDueDate"></b></div>
-		             <div class="mb-2"><span class="text-secondary">Trạng thái:</span> <b id="vbStatus"></b></div>
-		           </div>
-		           <div class="modal-footer">
-		             <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
-		           </div>
-		         </div>
-		       </div>
-		     </div>
-
-		   </section>
       <!-- =============================================================
            4. QUẢN LÝ TÀI KHOẢN  (view = accounts)
            ============================================================= -->
@@ -749,6 +726,8 @@
                           th:data-phone="${r.phone}" th:data-address="${r.address}"
                           th:data-birth="${r.birthDate}" th:data-active="${r.active}"
                           th:data-password="${r.account.password}">Sửa</button>
+                           <a class="btn btn-sm btn-outline-info"
+                     th:href="@{/borrows(q=${r.readerCode})}">Lịch sử mượn</a>
 
                   <form th:action="@{/readers/{id}/delete(id=${r.id})}" method="post" class="d-inline"
                         onsubmit="return confirm('Xóa độc giả này? Tài khoản đăng nhập của độc giả cũng bị xóa.')">
@@ -920,6 +899,7 @@
 	              <th>Tác giả</th>
 	              <th>Thể loại</th>
 	              <th>Nhà xuất bản</th>
+                <th>Còn lại</th>
 	              <th class="text-end">Thao tác</th>
 	            </tr>
 	          </thead>
@@ -941,6 +921,15 @@
 	              <td th:text="${authorNames[b.authorId]}"></td>
 	              <td th:text="${categoryNames[b.categoryId]}"></td>
 	              <td th:text="${publisherNames[b.publisherId]}"></td>
+                	              <td th:with="c=${copyCounts[b.id]}">
+	                <span class="small text-secondary" th:if="${c == null}">Chưa có bản sao</span>
+	                <span class="badge text-bg-success"
+	                      th:if="${c != null and c.available > 0}"
+	                      th:text="${c.available} + '/' + ${c.total}"></span>
+	                <span class="badge text-bg-secondary"
+	                      th:if="${c != null and c.available == 0}"
+	                      th:text="'Hết (0/' + ${c.total} + ')'"></span>
+	              </td>
 
 				  <td class="text-end text-nowrap">
 
@@ -1311,16 +1300,51 @@
     el('rdBirth').value = d.birth || '';
     el('rdActive').value = d.active;
   }
-  // ---------- Modal xem phiếu mượn ----------
-  function viewBorrow(btn) {
-    const d = btn.dataset;
-    el('vbCode').textContent = d.code;
-    el('vbReader').textContent = d.reader;
-    el('vbLibrarian').textContent = d.librarian;
-    el('vbBorrowDate').textContent = d.borrowdate;
-    el('vbDueDate').textContent = d.duedate;
-    el('vbStatus').textContent = d.status;
+
+  // ---------- Mượn / trả sách ----------
+  function updateBorrowCount() {
+    const counter = el('borrowPickedCount');
+    if (!counter) return;
+    counter.textContent =
+        document.querySelectorAll('#borrowBookList input[name="bookIds"]:checked').length;
   }
+
+  function filterBorrowBooks(input) {
+    const kw = input.value.trim().toLowerCase();
+    document.querySelectorAll('#borrowBookList .book-pick').forEach(row => {
+      row.classList.toggle('d-none', !row.dataset.title.toLowerCase().includes(kw));
+    });
+  }
+
+  // Bấm "+ Lập phiếu mượn": xóa sạch lựa chọn cũ (kể cả dữ liệu điền lại sau lần lỗi trước)
+  function openBorrowAdd() {
+    document.querySelectorAll('#borrowBookList input[type="checkbox"]')
+        .forEach(c => c.checked = false);
+    el('borrowReader').value = '';
+    el('borrowBookSearch').value = '';
+    filterBorrowBooks(el('borrowBookSearch'));
+    const err = el('borrowFormError');
+    if (err) err.remove();
+    updateBorrowCount();
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    // Tự mở modal chi tiết (có viewId) hoặc modal lập phiếu (sau khi lập phiếu lỗi)
+    document.querySelectorAll('.modal[data-autoshow="true"]')
+        .forEach(m => new bootstrap.Modal(m).show());
+
+    // Đóng modal chi tiết thì bỏ viewId khỏi URL để F5 không mở lại
+    const detail = el('borrowDetailModal');
+    if (detail) {
+      detail.addEventListener('hidden.bs.modal', () => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('viewId');
+        history.replaceState(null, '', url);
+      });
+    }
+
+    updateBorrowCount();
+  });
 </script>
 </body>
 </html>
