@@ -344,7 +344,8 @@
 
         <!-- Tìm kiếm và lọc trạng thái -->
         <form th:action="@{/borrows}" method="get" class="row g-2 mb-3">
-          <div class="col-md-5" th:if="${canManage}">
+        <input type="hidden" name="tab" th:value="${activeTab}">
+			  <div class="col-md-5" th:if="${canManage}">
             <input type="text" name="q" th:value="${q}" class="form-control"
                    placeholder="Tìm theo mã hoặc tên độc giả...">
           </div>
@@ -358,12 +359,29 @@
           </div>
           <div class="col-auto">
             <button class="btn btn-outline-primary">Tìm</button>
-            <a th:href="@{/borrows}" class="btn btn-outline-secondary">Xóa lọc</a>
+            <a th:href="@{/borrows(tab=${activeTab})}" class="btn btn-outline-secondary">Xóa lọc</a>
           </div>
         </form>
-
-        <!-- Danh sách phiếu mượn -->
-        <div class="panel">
+		
+		<!-- Thanh chuyển Tab: Danh sách phiếu mượn | Lịch sử giao dịch -->
+		<ul class="nav nav-tabs mb-3">
+		  <li class="nav-item">
+		    <a class="nav-link"
+		       th:classappend="${activeTab != 'history'} ? 'active'"
+		       th:href="@{/borrows(tab='borrows', q=${q}, status=${status})}">
+		      Danh sách phiếu mượn
+		    </a>
+		  </li>
+		  <li class="nav-item">
+		    <a class="nav-link"
+		       th:classappend="${activeTab == 'history'} ? 'active'"
+		       th:href="@{/borrows(tab='history', q=${q}, status=${status})}">
+		      Lịch sử giao dịch
+		    </a>
+		  </li>
+		</ul>
+			 <!-- Danh sách phiếu mượn -->
+		 <div class="panel" th:if="${activeTab != 'history'}">	 
           <table class="table table-hover align-middle">
             <thead>
               <tr>
@@ -411,6 +429,60 @@
           </div>
         </div>
 
+		<!-- Lịch sử giao dịch & Tiền phạt quá hạn -->
+		<div class="panel" th:if="${activeTab == 'history'}">
+		  <table class="table table-hover align-middle">
+		    <thead>
+		      <tr>
+		        <th>Mã phiếu</th>
+		        <th>Độc giả</th>
+		        <th>Sách / Mã bản sao</th>
+		        <th>Ngày mượn</th>
+		        <th>Hạn trả</th>
+		        <th>Ngày trả</th>
+		        <th>Trạng thái</th>
+		        <th class="text-end">Tiền phạt</th>
+		      </tr>
+		    </thead>
+		    <tbody>
+		      <tr th:each="item : ${historyItems}">
+		        <td>
+		          <a class="text-primary text-decoration-none fw-semibold"
+		             th:href="@{/borrows(tab='history', q=${q}, status=${status}, viewId=${item.borrowId()})}"
+		             th:text="'#' + ${item.borrowId()}"></a>
+		        </td>
+		        <td>
+		          <div th:text="${item.readerName()}"></div>
+		          <small class="text-secondary" th:text="${item.readerCode()}"></small>
+		        </td>
+		        <td>
+		          <div th:text="${item.bookTitle()}"></div>
+		          <small class="text-secondary" th:text="'Mã bản sao: ' + ${item.barcode()}"></small>
+		        </td>
+		        <td th:text="${item.borrowDate() != null ? #temporals.format(item.borrowDate(), 'dd/MM/yyyy') : '—'}"></td>
+		        <td th:text="${item.dueDate() != null ? #temporals.format(item.dueDate(), 'dd/MM/yyyy') : '—'}"></td>
+		        <td th:text="${item.returnDate() != null ? #temporals.format(item.returnDate(), 'dd/MM/yyyy') : 'Chưa trả'}"></td>
+		        <td>
+		          <span class="badge text-bg-danger" th:if="${item.overdue()}" th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-success" th:if="${!item.overdue() and item.returnDate() != null}" th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-primary" th:if="${!item.overdue() and item.returnDate() == null}" th:text="${item.statusLabel()}"></span>
+		        </td>
+		        <td class="text-end fw-semibold"
+		            th:classappend="${item.fineAmount() > 0} ? 'text-danger' : 'text-secondary'"
+		            th:text="${item.fineAmount() > 0 ? #numbers.formatInteger(item.fineAmount(), 1, 'POINT') + ' đ' : '0 đ'}">
+		        </td>
+		      </tr>
+		      <tr th:if="${#lists.isEmpty(historyItems)}">
+		        <td colspan="8" class="text-center text-secondary py-4">Không có lịch sử giao dịch phù hợp</td>
+		      </tr>
+		    </tbody>
+		  </table>
+
+		  <div class="d-flex justify-content-between align-items-center p-3 border-top border-secondary-subtle">
+		    <small class="text-secondary">Hiển thị <b th:text="${#lists.size(historyItems)}"></b> lượt giao dịch</small>
+		  </div>
+		</div>
+		
         <!-- Modal chi tiết phiếu + ghi nhận trả sách (chỉ có khi URL có viewId) -->
         <div class="modal fade" id="borrowDetailModal" tabindex="-1"
              th:if="${detail != null}" data-autoshow="true">
