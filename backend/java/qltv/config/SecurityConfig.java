@@ -51,6 +51,13 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/books/**")
                     .hasAnyRole("ADMIN", "LIBRARIAN")
 
+                                // Mượn - trả: ai đã đăng nhập cũng xem được (Độc giả chỉ thấy phiếu của mình,
+                // BorrowController kiểm tra). Lập phiếu và trả sách: chỉ ADMIN và LIBRARIAN.
+                .requestMatchers(HttpMethod.GET, "/borrows", "/borrows/**")
+                    .authenticated()
+                .requestMatchers(HttpMethod.POST, "/borrows/**")
+                    .hasAnyRole("ADMIN", "LIBRARIAN")
+                    
                 // Các trang và chức năng còn lại cần đăng nhập
                 .anyRequest().authenticated()
             )
