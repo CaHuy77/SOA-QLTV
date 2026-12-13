@@ -40,6 +40,9 @@ import qltv.borrow.repository.BorrowItemRepository;
 import qltv.borrow.repository.BorrowRepository;
 import qltv.reader.Reader;
 import qltv.reader.ReaderRepository;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import qltv.borrow.dto.BorrowHistoryRow;
 
 /** Dịch vụ mượn - trả sách (FR16 - FR21). */
 @Service
@@ -416,5 +419,115 @@ public class BorrowService {
                 b.getItems().size(),
                 returned,
                 bookTitles);
+    }
+ // =====================================================================
+    // LỊCH SỬ GIAO DỊCH & TÍNH TIỀN PHẠT QUÁ HẠN
+    // =====================================================================
+
+    /** Mức phạt quá hạn mặc định: 5.000đ / ngày / cuốn. */
+    public static final long LATE_FEE_PER_DAY = 5000L;
+
+    @Transactional
+    public List<BorrowHistoryRow> getTransactionHistory(String q, BorrowStatus statusFilter, Long readerId) {
+        LocalDate today = LocalDate.now();
+        borrowRepository.markOverdue(today);
+
+        String keyword = (q == null) ? "" : q.trim().toLowerCase();
+
+        List<Borrow> borrows = borrowRepository.findAll(Sort.by(Sort.Direction.DESC, "id"));
+        if (readerId != null) {
+            borrows = borrows.stream()
+                    .filter(b -> readerId.equals(b.getReaderId()))
+                    .toList();
+        }
+
+        if (borrows.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, Reader> readers = readerRepository
+                .findAllById(borrows.stream().map(Borrow::getReaderId).collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(Reader::getId, Function.identity()));
+
+        Map<Long, BookCopy> copies = bookCopyRepository
+                .findAllById(borrows.stream()
+                        .flatMap(b -> b.getItems().stream())
+                        .map(BorrowItem::getCopyId)
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(BookCopy::getId, Function.identity()));
+
+        Map<Long, String> titles = bookRepository
+                .findAllById(copies.values().stream()
+                        .map(BookCopy::getBookId)
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(Book::getId, Book::getTitle));
+
+        List<BorrowHistoryRow> history = new ArrayList<>();
+
+        for (Borrow b : borrows) {
+            Reader reader = readers.get(b.getReaderId());
+            String rCode = reader == null ? "—" : reader.getReaderCode();
+            String rName = reader == null ? "—" : reader.getFullName();
+
+            for (BorrowItem item : b.getItems()) {
+                BookCopy copy = copies.get(item.getCopyId());
+                String barcode = copy == null ? "—" : copy.getBarcode();
+                String bookTitle = (copy == null) ? "—" : titles.getOrDefault(copy.getBookId(), "—");
+
+                LocalDate endDate = (item.getReturnDate() != null) ? item.getReturnDate() : today;
+                long overdueDays = (b.getDueDate() != null && endDate.isAfter(b.getDueDate()))
+                        ? ChronoUnit.DAYS.between(b.getDueDate(), endDate)
+                        : 0L;
+                long fineAmount = overdueDays * LATE_FEE_PER_DAY;
+
+                boolean isReturned = item.getStatus() == BorrowItemStatus.RETURNED;
+                boolean isOverdue = overdueDays > 0;
+
+                if (statusFilter != null) {
+                    if (statusFilter == BorrowStatus.RETURNED && !isReturned) continue;
+                    if (statusFilter == BorrowStatus.BORROWING && (isReturned || isOverdue)) continue;
+                    if (statusFilter == BorrowStatus.OVERDUE && !isOverdue) continue;
+                }
+
+                if (!keyword.isEmpty()) {
+                    String borrowCode = "#" + b.getId();
+                    boolean matched = borrowCode.toLowerCase().contains(keyword)
+                            || String.valueOf(b.getId()).contains(keyword)
+                            || rCode.toLowerCase().contains(keyword)
+                            || rName.toLowerCase().contains(keyword)
+                            || bookTitle.toLowerCase().contains(keyword)
+                            || barcode.toLowerCase().contains(keyword);
+                    if (!matched) continue;
+                }
+
+                String statusLabel;
+                if (isReturned) {
+                    statusLabel = isOverdue ? "Đã trả (trễ " + overdueDays + " ngày)" : "Đã trả";
+                } else {
+                    statusLabel = isOverdue ? "Quá hạn (" + overdueDays + " ngày)" : "Đang mượn";
+                }
+
+                history.add(new BorrowHistoryRow(
+                        b.getId(),
+                        item.getId(),
+                        rCode,
+                        rName,
+                        bookTitle,
+                        barcode,
+                        b.getBorrowDate(),
+                        b.getDueDate(),
+                        item.getReturnDate(),
+                        statusLabel,
+                        isOverdue,
+                        overdueDays,
+                        fineAmount
+                ));
+            }
+        }
+
+        return history;
     }
 }

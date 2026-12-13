@@ -49,6 +49,7 @@ public class BorrowController {
                         @RequestParam(required = false) String status,
                         @RequestParam(defaultValue = "0") int page,
                         @RequestParam(required = false) Long viewId,
+                        @RequestParam(defaultValue = "borrows") String tab,
                         Principal principal,
                         Model model) {
 
@@ -60,24 +61,30 @@ public class BorrowController {
 
         // Danh sách: nhân viên thấy tất cả, Độc giả chỉ thấy phiếu của mình
         Page<BorrowRow> data;
+        Long filterReaderId;
         if (staff) {
             data = borrowService.search(q, statusFilter, null, page);
+            filterReaderId = null;
         } else if (ownReader == null) {
             data = Page.empty();
+            filterReaderId = -1L;
         } else {
             data = borrowService.search(q, statusFilter, ownReader.getId(), page);
+            filterReaderId = ownReader.getId();
         }
 
         model.addAttribute("view", "borrows");
         model.addAttribute("title", "Quản lý phiếu mượn");
+        model.addAttribute("activeTab", tab);
         model.addAttribute("data", data);
+        model.addAttribute("historyItems", borrowService.getTransactionHistory(q, statusFilter, filterReaderId));
         model.addAttribute("q", q);
         model.addAttribute("status", statusFilter == null ? "" : statusFilter.name());
         model.addAttribute("statuses", BorrowStatus.values());
         model.addAttribute("canManage", staff);
         model.addAttribute("loanDays", BorrowService.LOAN_DAYS);
         model.addAttribute("maxItems", BorrowService.MAX_ACTIVE_ITEMS);
-
+        
         // Chi tiết một phiếu (mở modal xem / trả sách)
         if (viewId != null) {
             try {
