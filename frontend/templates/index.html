@@ -222,16 +222,118 @@
       <div class="alert alert-danger" th:if="${error}" th:text="${error}"></div>
 
 
-      <!-- =============================================================
-           3. TRANG CHỦ  (view = home)
-           ============================================================= -->
-      <section th:if="${view == 'home'}">
-        <h3 class="mb-1">Tổng quan</h3>
-        <div class="text-secondary small mb-4">Chào mừng bạn đến với hệ thống quản lý thư viện</div>
-        <div class="panel p-4">
-          Xin chào <b sec:authentication="name"></b>. Chọn chức năng ở thanh menu bên trái để bắt đầu.
-        </div>
-      </section>
+	  
+	  <!-- =============================================================
+	       3. TRANG CHỦ (view = home)
+	       ============================================================= -->
+	  <section th:if="${view == 'home'}">
+
+	      <h3 class="mb-1">Tổng quan</h3>
+
+	      <div class="text-secondary small mb-4">
+	          Chào mừng bạn đến với hệ thống quản lý thư viện LibraFlow
+	      </div>
+
+	      <div class="panel p-4 mb-4">
+	          <h5 class="mb-2">
+	              Xin chào <b sec:authentication="name"></b>!
+	          </h5>
+	          <div class="text-secondary">
+	              Chúc bạn một ngày làm việc hiệu quả.
+	              Dưới đây là tình hình hoạt động hiện tại của thư viện.
+	          </div>
+	      </div>
+
+	      <!-- THỐNG KÊ -->
+	      <h5 class="mb-3">Thống kê thư viện</h5>
+
+	      <div class="row g-3 mb-4">
+
+	          <div class="col-md-3 col-sm-6">
+	              <div class="panel p-3 h-100">
+	                  <div class="text-secondary small">Tổng đầu sách</div>
+	                  <h3 class="mt-2 mb-0" th:text="${totalBooks}">0</h3>
+	              </div>
+	          </div>
+
+	          <div class="col-md-3 col-sm-6">
+	              <div class="panel p-3 h-100">
+	                  <div class="text-secondary small">Tổng độc giả</div>
+	                  <h3 class="mt-2 mb-0" th:text="${totalReaders}">0</h3>
+	              </div>
+	          </div>
+
+	          <div class="col-md-3 col-sm-6">
+	              <div class="panel p-3 h-100">
+	                  <div class="text-secondary small">Tổng phiếu mượn</div>
+	                  <h3 class="mt-2 mb-0" th:text="${totalBorrows}">0</h3>
+	              </div>
+	          </div>
+
+	          <div class="col-md-3 col-sm-6">
+	              <div class="panel p-3 h-100">
+	                  <div class="text-secondary small">Phiếu đã trả</div>
+	                  <h3 class="mt-2 mb-0" th:text="${returned}">0</h3>
+	              </div>
+	          </div>
+
+	          <div class="col-md-3 col-sm-6">
+	              <div class="panel p-3 h-100">
+	                  <div class="text-secondary small">Đang mượn</div>
+	                  <h3 class="mt-2 mb-0" th:text="${borrowing}">0</h3>
+	              </div>
+	          </div>
+
+	          <div class="col-md-3 col-sm-6">
+	              <div class="panel p-3 h-100">
+	                  <div class="text-secondary small">Phiếu quá hạn</div>
+	                  <h3 class="mt-2 mb-0" th:text="${overdue}">0</h3>
+	              </div>
+	          </div>
+
+	          <div class="col-md-3 col-sm-6">
+	              <div class="panel p-3 h-100">
+	                  <div class="text-secondary small">Sách còn trong kho</div>
+	                  <h3 class="mt-2 mb-0" th:text="${copiesAvailable}">0</h3>
+	              </div>
+	          </div>
+
+	          <div class="col-md-3 col-sm-6">
+	              <div class="panel p-3 h-100">
+	                  <div class="text-secondary small">Sách đang được mượn</div>
+	                  <h3 class="mt-2 mb-0" th:text="${copiesBorrowed}">0</h3>
+	              </div>
+	          </div>
+
+	      </div>
+
+	      <!-- TRUY CẬP NHANH -->
+	      <h5 class="mb-3">Truy cập nhanh</h5>
+
+	      <div class="row g-3">
+
+	          <div class="col-md-6">
+	              <a href="/books" class="panel p-3 d-block text-decoration-none">
+	                  <h6 class="mb-1">Quản lý sách</h6>
+	                  <div class="text-secondary small">
+	                      Xem và quản lý danh mục sách trong thư viện.
+	                  </div>
+	              </a>
+	          </div>
+
+	          <div class="col-md-6">
+	              <a href="/statistics" class="panel p-3 d-block text-decoration-none">
+	                  <h6 class="mb-1">Thống kê tổng quan</h6>
+	                  <div class="text-secondary small">
+	                      Xem chi tiết tình hình mượn và trả sách.
+	                  </div>
+	              </a>
+	          </div>
+
+	      </div>
+
+	  </section>
+
 
 
       <!-- =============================================================
@@ -319,11 +421,212 @@
            3b. CHỨC NĂNG ĐANG PHÁT TRIỂN  (books, borrows, resources, statistics)
                Khi làm xong chức năng nào thì thay bằng section thật.
            ============================================================= -->
-           <section th:if="${view == 'resources' or view == 'statistics'}">
-           <h3 class="mb-1" th:text="${title}"></h3>
-        <div class="text-secondary small mb-4">Chức năng này đang được phát triển</div>
-        <div class="panel p-5 text-center text-secondary">Sắp ra mắt</div>
-      </section>
+		   
+		   <!-- TÀI LIỆU SỐ -->
+		   <section th:if="${view == 'resources'}">
+
+		       <h3 class="mb-1" th:text="${title}"></h3>
+
+		       <div class="text-secondary small mb-4">
+		           Quản lý tài liệu số của thư viện
+		       </div>
+
+		       <!-- Thống kê -->
+		       <div class="panel p-3 mb-4">
+		           <div class="text-secondary small">Tổng tài liệu</div>
+		           <h3 class="mb-0" th:text="${totalResources}">0</h3>
+		       </div>
+			   
+			   <!-- THÊM TÀI LIỆU -->
+			   <div th:if="${successMessage}"
+			        class="alert alert-success"
+			        th:text="${successMessage}">
+			   </div>
+
+			   <div th:if="${errorMessage}"
+			        class="alert alert-danger"
+			        th:text="${errorMessage}">
+			   </div>
+			   <div class="panel p-3 mb-4">
+
+			       <h5 class="mb-3">Thêm tài liệu mới</h5>
+
+			       <form th:action="@{/resources/upload}"
+			             method="post"
+			             enctype="multipart/form-data">
+
+			           <div class="mb-3">
+			               <label class="form-label">Tên tài liệu</label>
+			               <input type="text"
+			                      name="title"
+			                      class="form-control"
+			                      placeholder="Nhập tên tài liệu"
+			                      required>
+			           </div>
+
+			           <div class="mb-3">
+			               <label class="form-label">Mô tả</label>
+			               <textarea name="description"
+			                         class="form-control"
+			                         rows="2"
+			                         placeholder="Nhập mô tả tài liệu"></textarea>
+			           </div>
+
+			           <div class="mb-3">
+			               <label class="form-label">Chọn file PDF hoặc DOCX</label>
+			               <input type="file"
+			                      name="file"
+			                      class="form-control"
+			                      accept=".pdf,.docx"
+			                      required>
+			           </div>
+
+			           <button type="submit" class="btn btn-primary">
+			               <i class="bi bi-upload"></i> Tải tài liệu lên
+			           </button>
+
+			       </form>
+			   </div>
+
+		       <!-- Tìm kiếm -->
+		       <div class="panel p-3 mb-4">
+		           <form th:action="@{/resources}" method="get"
+		                 class="d-flex gap-2">
+
+		               <input type="text"
+		                      name="q"
+		                      class="form-control"
+		                      placeholder="Nhập tên tài liệu cần tìm..."
+		                      th:value="${keyword}">
+
+		               <button type="submit" class="btn btn-primary">
+		                   Tìm kiếm
+		               </button>
+
+		               <a th:href="@{/resources}" class="btn btn-outline-secondary">
+		                   Làm mới
+		               </a>
+		           </form>
+		       </div>
+
+		       <!-- Danh sách tài liệu -->
+		       <div class="panel p-3">
+
+		           <h5 class="mb-3">Danh sách tài liệu</h5>
+
+		           <div class="table-responsive">
+		               <table class="table table-hover align-middle">
+
+		                   <thead>
+		                       <tr>
+		                           <th>STT</th>
+		                           <th>Tên tài liệu</th>
+		                           <th>Định dạng</th>
+		                           <th>Mô tả</th>
+		                           <th>Ngày tải lên</th>
+								   <th>Thao tác</th>
+		                       </tr>
+		                   </thead>
+
+		                   <tbody>
+		                       <tr th:each="resource, iter : ${resources}">
+		                           <td th:text="${iter.count}"></td>
+		                           <td th:text="${resource.title}"></td>
+		                           <td th:text="${resource.format}"></td>
+		                           <td th:text="${resource.description}"></td>
+		                           <td th:text="${resource.uploadedAt != null ? #temporals.format(resource.uploadedAt, 'dd/MM/yyyy') : ''}"></td>
+								   <td>
+								       <a th:href="@{/resources/download/{id}(id=${resource.id})}"
+								          class="btn btn-sm btn-primary">
+								           <i class="bi bi-download"></i> Tải xuống
+								       </a>
+								   </td>
+		                       </tr>
+
+		                       <tr th:if="${#lists.isEmpty(resources)}">
+		                           <td colspan="6" class="text-center text-secondary py-4">
+		                               Chưa có tài liệu nào.
+		                           </td>
+		                       </tr>
+		                   </tbody>
+
+		               </table>
+		           </div>
+		       </div>
+
+		   </section>
+
+
+		   <!-- THỐNG KÊ TỔNG QUAN -->
+		   <section th:if="${view == 'statistics'}">
+
+		       <div class="mb-4">
+		           <h3 class="mb-1">Thống kê tổng quan</h3>
+		           <div class="text-secondary small">
+		               Tổng hợp tình hình mượn và trả sách trong thư viện
+		           </div>
+		       </div>
+
+		       <div class="row g-3">
+
+		           <div class="col-md-3">
+		               <div class="panel p-3">
+		                   <div class="text-secondary small">Tổng phiếu mượn</div>
+		                   <h3 class="mt-2 mb-0" th:text="${stats.totalBorrows}">0</h3>
+		               </div>
+		           </div>
+
+		           <div class="col-md-3">
+		               <div class="panel p-3">
+		                   <div class="text-secondary small">Đang mượn</div>
+		                   <h3 class="mt-2 mb-0" th:text="${stats.borrowing}">0</h3>
+		               </div>
+		           </div>
+
+		           <div class="col-md-3">
+		               <div class="panel p-3">
+		                   <div class="text-secondary small">Quá hạn</div>
+		                   <h3 class="mt-2 mb-0 text-danger" th:text="${stats.overdue}">0</h3>
+		               </div>
+		           </div>
+
+		           <div class="col-md-3">
+		               <div class="panel p-3">
+		                   <div class="text-secondary small">Đã trả</div>
+		                   <h3 class="mt-2 mb-0 text-success" th:text="${stats.returned}">0</h3>
+		               </div>
+		           </div>
+
+		           <div class="col-md-3">
+		               <div class="panel p-3">
+		                   <div class="text-secondary small">Chưa trả</div>
+		                   <h3 class="mt-2 mb-0" th:text="${stats.unreturned}">0</h3>
+		               </div>
+		           </div>
+
+		           <div class="col-md-3">
+		               <div class="panel p-3">
+		                   <div class="text-secondary small">Số sách đang lưu thông</div>
+		                   <h3 class="mt-2 mb-0" th:text="${stats.itemsOut}">0</h3>
+		               </div>
+		           </div>
+
+		           <div class="col-md-3">
+		               <div class="panel p-3">
+		                   <div class="text-secondary small">Bản sao còn sẵn</div>
+		                   <h3 class="mt-2 mb-0" th:text="${stats.copiesAvailable}">0</h3>
+		               </div>
+		           </div>
+
+		           <div class="col-md-3">
+		               <div class="panel p-3">
+		                   <div class="text-secondary small">Bản sao đang mượn</div>
+		                   <h3 class="mt-2 mb-0" th:text="${stats.copiesBorrowed}">0</h3>
+		               </div>
+		           </div>
+
+		       </div>
+		   </section>
 
             <!-- =============================================================
            MƯỢN / TRẢ SÁCH  (view = borrows)

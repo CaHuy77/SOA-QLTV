@@ -1,6 +1,7 @@
 package qltv.account;
 
 import java.security.Principal;
+import qltv.dashboard.DashboardService;
 import java.time.LocalDate;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -16,10 +17,13 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class AuthController {
 
     private final AccountService accountService;
+    private final DashboardService dashboardService;
 
-    public AuthController(AccountService accountService) {
-        this.accountService = accountService;
-    }
+    public AuthController(AccountService accountService,
+            DashboardService dashboardService) {
+this.accountService = accountService;
+this.dashboardService = dashboardService;
+}
 
     // ---------- Đăng nhập (KAN-4; đăng xuất do Spring Security xử lý ở POST /logout) ----------
     @GetMapping("/login")
@@ -123,6 +127,16 @@ public class AuthController {
     @GetMapping("/")
     public String home(Model model) {
         model.addAttribute("view", "home");
+
+        model.addAttribute("totalBooks", dashboardService.getTotalBooks());
+        model.addAttribute("totalReaders", dashboardService.getTotalReaders());
+        model.addAttribute("totalBorrows", dashboardService.getTotalBorrows());
+        model.addAttribute("borrowing", dashboardService.getBorrowing());
+        model.addAttribute("overdue", dashboardService.getOverdue());
+        model.addAttribute("returned", dashboardService.getReturned());
+        model.addAttribute("copiesAvailable", dashboardService.getCopiesAvailable());
+        model.addAttribute("copiesBorrowed", dashboardService.getCopiesBorrowed());
+
         return "index";
     }
 
@@ -130,12 +144,6 @@ public class AuthController {
     // Khi làm xong chức năng nào thì xóa dòng tương ứng ở đây và tạo controller riêng.
     @GetMapping("/books")
     public String books(Model model) { return soon(model, "books", "Quản lý sách"); }
-
-    @GetMapping("/resources")
-    public String resources(Model model) { return soon(model, "resources", "Tài liệu số"); }
-
-    @GetMapping("/statistics")
-    public String statistics(Model model) { return soon(model, "statistics", "Thống kê"); }
 
     private String soon(Model model, String view, String title) {
         model.addAttribute("view", view);
