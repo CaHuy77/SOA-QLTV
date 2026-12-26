@@ -1,5 +1,8 @@
 package qltv.account;
 
+import java.security.Principal;
+import java.time.LocalDate;
+
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -7,9 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
-import java.security.Principal;
-import java.time.LocalDate;
 
 /** Đăng nhập, đăng ký, quên mật khẩu, thông tin cá nhân, trang chủ. */
 @Controller
@@ -130,9 +130,6 @@ public class AuthController {
     // Khi làm xong chức năng nào thì xóa dòng tương ứng ở đây và tạo controller riêng.
     @GetMapping("/books")
     public String books(Model model) { return soon(model, "books", "Quản lý sách"); }
-
-    @GetMapping("/borrows")
-    public String borrows(Model model) { return soon(model, "borrows", "Quản lý phiếu mượn"); }
 
     @GetMapping("/resources")
     public String resources(Model model) { return soon(model, "resources", "Tài liệu số"); }
