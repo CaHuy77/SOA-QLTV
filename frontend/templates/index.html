@@ -1,73 +1,73 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi" data-bs-theme="dark"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LibraFlow - Quản lý thư viện</title>
+  <title>LibraFlow - Quáº£n lÃ½ thÆ° viá»‡n</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" th:href="@{/style.css}">
 </head>
 <body>
 
 <!-- =====================================================================
-     1. ĐĂNG NHẬP / ĐĂNG KÝ  (view = login | register)
+     1. ÄÄ‚NG NHáº¬P / ÄÄ‚NG KÃ  (view = login | register)
      ===================================================================== -->
 <div class="auth-wrap" th:if="${view == 'login' or view == 'register' or view == 'forgot'}">
 
-  <!-- ---------- Đăng nhập ---------- -->
+  <!-- ---------- ÄÄƒng nháº­p ---------- -->
   <form th:if="${view == 'login'}" th:action="@{/login}" method="post" class="panel auth-card">
     <div class="brand">
       <div class="brand-logo">L</div>
       <div class="lh-sm">
         <div class="fw-bold">LibraFlow</div>
-        <div class="small text-secondary">Quản lý thư viện</div>
+        <div class="small text-secondary">Quáº£n lÃ½ thÆ° viá»‡n</div>
       </div>
     </div>
-    <h5 class="mb-3">Đăng nhập</h5>
+    <h5 class="mb-3">ÄÄƒng nháº­p</h5>
 
-    <div class="alert alert-danger py-2" th:if="${param.error}">Sai tên đăng nhập, mật khẩu hoặc tài khoản đã bị khóa</div>
-    <div class="alert alert-info py-2" th:if="${param.logout}">Bạn đã đăng xuất</div>
-    <div class="alert alert-success py-2" th:if="${param.registered}">Đăng ký thành công, hãy đăng nhập</div>
-    <div class="alert alert-success py-2" th:if="${param.reset}">Đặt lại mật khẩu thành công, hãy đăng nhập</div>
+    <div class="alert alert-danger py-2" th:if="${param.error}">Sai tÃªn Ä‘Äƒng nháº­p, máº­t kháº©u hoáº·c tÃ i khoáº£n Ä‘Ã£ bá»‹ khÃ³a</div>
+    <div class="alert alert-info py-2" th:if="${param.logout}">Báº¡n Ä‘Ã£ Ä‘Äƒng xuáº¥t</div>
+    <div class="alert alert-success py-2" th:if="${param.registered}">ÄÄƒng kÃ½ thÃ nh cÃ´ng, hÃ£y Ä‘Äƒng nháº­p</div>
+    <div class="alert alert-success py-2" th:if="${param.reset}">Äáº·t láº¡i máº­t kháº©u thÃ nh cÃ´ng, hÃ£y Ä‘Äƒng nháº­p</div>
 
     <div class="mb-3">
-      <label class="form-label">Tên đăng nhập</label>
+      <label class="form-label">TÃªn Ä‘Äƒng nháº­p</label>
       <input type="text" name="username" class="form-control" required autofocus>
     </div>
     <div class="mb-3">
-      <label class="form-label">Mật khẩu</label>
+      <label class="form-label">Máº­t kháº©u</label>
       <input type="password" name="password" class="form-control" required>
-      <div class="text-end small mt-1"><a th:href="@{/forgot-password}">Quên mật khẩu?</a></div>
+      <div class="text-end small mt-1"><a th:href="@{/forgot-password}">QuÃªn máº­t kháº©u?</a></div>
     </div>
-    <button class="btn btn-primary w-100">Đăng nhập</button>
+    <button class="btn btn-primary w-100">ÄÄƒng nháº­p</button>
     <div class="text-center small mt-3 text-secondary">
-      Chưa có tài khoản? <a th:href="@{/register}">Đăng ký</a>
+      ChÆ°a cÃ³ tÃ i khoáº£n? <a th:href="@{/register}">ÄÄƒng kÃ½</a>
     </div>
   </form>
 
-  <!-- ---------- Đăng ký ---------- -->
+  <!-- ---------- ÄÄƒng kÃ½ ---------- -->
   <form th:if="${view == 'register'}" th:action="@{/register}" method="post" class="panel auth-card">
     <div class="brand">
       <div class="brand-logo">L</div>
       <div class="lh-sm">
         <div class="fw-bold">LibraFlow</div>
-        <div class="small text-secondary">Quản lý thư viện</div>
+        <div class="small text-secondary">Quáº£n lÃ½ thÆ° viá»‡n</div>
       </div>
     </div>
-    <h5 class="mb-3">Đăng ký tài khoản độc giả</h5>
+    <h5 class="mb-3">ÄÄƒng kÃ½ tÃ i khoáº£n Ä‘á»™c giáº£</h5>
 
     <div class="alert alert-danger py-2" th:if="${error}" th:text="${error}"></div>
 
     <div class="mb-3">
-      <label class="form-label">Họ tên</label>
+      <label class="form-label">Há» tÃªn</label>
       <input type="text" name="fullName" class="form-control" required
              th:value="${param.fullName != null ? param.fullName[0] : ''}">
     </div>
     <div class="mb-3">
-      <label class="form-label">Mã thẻ độc giả</label>
-      <input type="text" name="readerCode" class="form-control" placeholder="Ví dụ: DG001" required
+      <label class="form-label">MÃ£ tháº» Ä‘á»™c giáº£</label>
+      <input type="text" name="readerCode" class="form-control" placeholder="VÃ­ dá»¥: DG001" required
              th:value="${param.readerCode != null ? param.readerCode[0] : ''}">
     </div>
     <div class="mb-3">
@@ -76,189 +76,189 @@
              th:value="${param.email != null ? param.email[0] : ''}">
     </div>
     <div class="mb-3">
-      <label class="form-label">Tên đăng nhập</label>
+      <label class="form-label">TÃªn Ä‘Äƒng nháº­p</label>
       <input type="text" name="username" class="form-control" minlength="4" required
              th:value="${param.username != null ? param.username[0] : ''}">
     </div>
     <div class="row">
       <div class="col mb-3">
-        <label class="form-label">Mật khẩu</label>
+        <label class="form-label">Máº­t kháº©u</label>
         <input type="password" name="password" class="form-control" minlength="6" required>
       </div>
       <div class="col mb-3">
-        <label class="form-label">Nhập lại</label>
+        <label class="form-label">Nháº­p láº¡i</label>
         <input type="password" name="confirm" class="form-control" minlength="6" required>
       </div>
     </div>
-    <button class="btn btn-primary w-100">Đăng ký</button>
+    <button class="btn btn-primary w-100">ÄÄƒng kÃ½</button>
     <div class="text-center small mt-3 text-secondary">
-      Đã có tài khoản? <a th:href="@{/login}">Đăng nhập</a>
+      ÄÃ£ cÃ³ tÃ i khoáº£n? <a th:href="@{/login}">ÄÄƒng nháº­p</a>
     </div>
   </form>
 
-  <!-- ---------- Quên mật khẩu ---------- -->
+  <!-- ---------- QuÃªn máº­t kháº©u ---------- -->
   <form th:if="${view == 'forgot'}" th:action="@{/forgot-password}" method="post" class="panel auth-card">
     <div class="brand">
       <div class="brand-logo">L</div>
       <div class="lh-sm">
         <div class="fw-bold">LibraFlow</div>
-        <div class="small text-secondary">Quản lý thư viện</div>
+        <div class="small text-secondary">Quáº£n lÃ½ thÆ° viá»‡n</div>
       </div>
     </div>
-    <h5 class="mb-1">Quên mật khẩu</h5>
-    <div class="text-secondary small mb-3">Nhập tên đăng nhập và email đã đăng ký để đặt mật khẩu mới</div>
+    <h5 class="mb-1">QuÃªn máº­t kháº©u</h5>
+    <div class="text-secondary small mb-3">Nháº­p tÃªn Ä‘Äƒng nháº­p vÃ  email Ä‘Ã£ Ä‘Äƒng kÃ½ Ä‘á»ƒ Ä‘áº·t máº­t kháº©u má»›i</div>
 
     <div class="alert alert-danger py-2" th:if="${error}" th:text="${error}"></div>
 
     <div class="mb-3">
-      <label class="form-label">Tên đăng nhập</label>
+      <label class="form-label">TÃªn Ä‘Äƒng nháº­p</label>
       <input type="text" name="username" class="form-control" required autofocus
              th:value="${param.username != null ? param.username[0] : ''}">
     </div>
     <div class="mb-3">
-      <label class="form-label">Email đã đăng ký</label>
+      <label class="form-label">Email Ä‘Ã£ Ä‘Äƒng kÃ½</label>
       <input type="email" name="email" class="form-control" required
              th:value="${param.email != null ? param.email[0] : ''}">
     </div>
     <div class="row">
       <div class="col mb-3">
-        <label class="form-label">Mật khẩu mới</label>
+        <label class="form-label">Máº­t kháº©u má»›i</label>
         <input type="password" name="password" class="form-control" minlength="6" required>
       </div>
       <div class="col mb-3">
-        <label class="form-label">Nhập lại</label>
+        <label class="form-label">Nháº­p láº¡i</label>
         <input type="password" name="confirm" class="form-control" minlength="6" required>
       </div>
     </div>
-    <button class="btn btn-primary w-100">Đặt lại mật khẩu</button>
+    <button class="btn btn-primary w-100">Äáº·t láº¡i máº­t kháº©u</button>
     <div class="text-center small mt-3 text-secondary">
-      <a th:href="@{/login}">Quay lại đăng nhập</a>
+      <a th:href="@{/login}">Quay láº¡i Ä‘Äƒng nháº­p</a>
     </div>
   </form>
 </div>
 
 
 <!-- =====================================================================
-     2. KHUNG ỨNG DỤNG: sidebar + topbar  (mọi view còn lại)
+     2. KHUNG á»¨NG Dá»¤NG: sidebar + topbar  (má»i view cÃ²n láº¡i)
      ===================================================================== -->
 <th:block th:unless="${view == 'login' or view == 'register' or view == 'forgot'}">
 
   <!-- ---------- Sidebar ----------
-       Giá trị vai trò (roleCode): 0 = Admin, 1 = Thủ thư, 2 = Độc giả
-       Chức năng không thuộc vai trò thì KHÔNG hiển thị, các mục bên dưới tự đẩy lên.
+       GiÃ¡ trá»‹ vai trÃ² (roleCode): 0 = Admin, 1 = Thá»§ thÆ°, 2 = Äá»™c giáº£
+       Chá»©c nÄƒng khÃ´ng thuá»™c vai trÃ² thÃ¬ KHÃ”NG hiá»ƒn thá»‹, cÃ¡c má»¥c bÃªn dÆ°á»›i tá»± Ä‘áº©y lÃªn.
 
-       Nhóm / Chức năng                     | Vai trò được thấy
+       NhÃ³m / Chá»©c nÄƒng                     | Vai trÃ² Ä‘Æ°á»£c tháº¥y
        -------------------------------------|------------------
-       Tổng quan                            | 0, 1, 2
-       [1] Tài khoản & Độc giả              |
-           Quản lý độc giả                  | 0, 1
-           Quản lý tài khoản                | 0
-       [2] Sách                             |
-           Quản lý sách                     | 0, 1, 2
-       [3] Mượn / Trả sách                  |
-           Quản lý phiếu mượn               | 0, 1, 2
-       [4] Tài liệu số & Thống kê           |
-           Tài liệu số                      | 0, 1, 2
-           Thống kê                         | 0, 1
+       Tá»•ng quan                            | 0, 1, 2
+       [1] TÃ i khoáº£n & Äá»™c giáº£              |
+           Quáº£n lÃ½ Ä‘á»™c giáº£                  | 0, 1
+           Quáº£n lÃ½ tÃ i khoáº£n                | 0
+       [2] SÃ¡ch                             |
+           Quáº£n lÃ½ sÃ¡ch                     | 0, 1, 2
+       [3] MÆ°á»£n / Tráº£ sÃ¡ch                  |
+           Quáº£n lÃ½ phiáº¿u mÆ°á»£n               | 0, 1, 2
+       [4] TÃ i liá»‡u sá»‘ & Thá»‘ng kÃª           |
+           TÃ i liá»‡u sá»‘                      | 0, 1, 2
+           Thá»‘ng kÃª                         | 0, 1
   -->
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-logo">L</div>
       <div class="lh-sm">
         <div class="fw-bold">LibraFlow</div>
-        <div class="small text-secondary">Quản lý thư viện</div>
+        <div class="small text-secondary">Quáº£n lÃ½ thÆ° viá»‡n</div>
       </div>
     </div>
 
-    <!-- Tổng quan: 0, 1, 2 -->
-    <div class="menu-title">MENU CHÍNH</div>
-    <a th:href="@{/}" class="menu-item" th:classappend="${view == 'home'} ? 'active'">Tổng quan</a>
+    <!-- Tá»•ng quan: 0, 1, 2 -->
+    <div class="menu-title">MENU CHÃNH</div>
+    <a th:href="@{/}" class="menu-item" th:classappend="${view == 'home'} ? 'active'">Tá»•ng quan</a>
 
-    <!-- [1] QUẢN LÝ TÀI KHOẢN & ĐỘC GIẢ: chỉ 0, 1 thấy nhóm này -->
+    <!-- [1] QUáº¢N LÃ TÃ€I KHOáº¢N & Äá»˜C GIáº¢: chá»‰ 0, 1 tháº¥y nhÃ³m nÃ y -->
     <th:block th:if="${roleCode == 0 or roleCode == 1}">
-      <div class="menu-title">TÀI KHOẢN &amp; ĐỘC GIẢ</div>
+      <div class="menu-title">TÃ€I KHOáº¢N &amp; Äá»˜C GIáº¢</div>
       <a th:href="@{/readers}" class="menu-item"
-         th:classappend="${view == 'readers'} ? 'active'">Quản lý độc giả</a>
+         th:classappend="${view == 'readers'} ? 'active'">Quáº£n lÃ½ Ä‘á»™c giáº£</a>
       <a th:if="${roleCode == 0}" th:href="@{/accounts}" class="menu-item"
-         th:classappend="${view == 'accounts'} ? 'active'">Quản lý tài khoản</a>
+         th:classappend="${view == 'accounts'} ? 'active'">Quáº£n lÃ½ tÃ i khoáº£n</a>
     </th:block>
 
-    <!-- [2] QUẢN LÝ SÁCH: 0, 1, 2 -->
-    <div class="menu-title">SÁCH</div>
+    <!-- [2] QUáº¢N LÃ SÃCH: 0, 1, 2 -->
+    <div class="menu-title">SÃCH</div>
     <a th:href="@{/books}" class="menu-item"
-       th:classappend="${view == 'books'} ? 'active'">Quản lý sách</a>
+       th:classappend="${view == 'books'} ? 'active'">Quáº£n lÃ½ sÃ¡ch</a>
 
-    <!-- [3] MƯỢN / TRẢ SÁCH: 0, 1, 2 -->
-    <div class="menu-title">MƯỢN / TRẢ SÁCH</div>
+    <!-- [3] MÆ¯á»¢N / TRáº¢ SÃCH: 0, 1, 2 -->
+    <div class="menu-title">MÆ¯á»¢N / TRáº¢ SÃCH</div>
     <a th:href="@{/borrows}" class="menu-item"
-       th:classappend="${view == 'borrows'} ? 'active'">Quản lý phiếu mượn</a>
+       th:classappend="${view == 'borrows'} ? 'active'">Quáº£n lÃ½ phiáº¿u mÆ°á»£n</a>
 
-    <!-- [4] TÀI LIỆU SỐ & THỐNG KÊ: tài liệu số 0, 1, 2 - thống kê 0, 1 -->
-    <div class="menu-title">TÀI LIỆU SỐ &amp; THỐNG KÊ</div>
+    <!-- [4] TÃ€I LIá»†U Sá» & THá»NG KÃŠ: tÃ i liá»‡u sá»‘ 0, 1, 2 - thá»‘ng kÃª 0, 1 -->
+    <div class="menu-title">TÃ€I LIá»†U Sá» &amp; THá»NG KÃŠ</div>
     <a th:href="@{/resources}" class="menu-item"
-       th:classappend="${view == 'resources'} ? 'active'">Tài liệu số</a>
+       th:classappend="${view == 'resources'} ? 'active'">TÃ i liá»‡u sá»‘</a>
     <a th:if="${roleCode == 0 or roleCode == 1}" th:href="@{/statistics}" class="menu-item"
-       th:classappend="${view == 'statistics'} ? 'active'">Thống kê</a>
+       th:classappend="${view == 'statistics'} ? 'active'">Thá»‘ng kÃª</a>
   </aside>
 
   <main class="content">
 
     <!-- ---------- Topbar ---------- -->
     <header class="topbar">
-      <a th:href="@{/profile}" class="text-end lh-sm text-decoration-none text-reset" title="Thông tin cá nhân">
+      <a th:href="@{/profile}" class="text-end lh-sm text-decoration-none text-reset" title="ThÃ´ng tin cÃ¡ nhÃ¢n">
         <div class="small fw-semibold" sec:authentication="name"></div>
         <div class="small text-secondary"
-             th:text="${roleCode == 0 ? 'Quản trị viên' : (roleCode == 1 ? 'Thủ thư' : 'Độc giả')}"></div>
+             th:text="${roleCode == 0 ? 'Quáº£n trá»‹ viÃªn' : (roleCode == 1 ? 'Thá»§ thÆ°' : 'Äá»™c giáº£')}"></div>
       </a>
       <form th:action="@{/logout}" method="post">
-        <button class="btn btn-sm btn-outline-secondary">Đăng xuất</button>
+        <button class="btn btn-sm btn-outline-secondary">ÄÄƒng xuáº¥t</button>
       </form>
     </header>
 
     <div class="page">
 
-      <!-- Thông báo sau khi thao tác -->
+      <!-- ThÃ´ng bÃ¡o sau khi thao tÃ¡c -->
       <div class="alert alert-success" th:if="${success}" th:text="${success}"></div>
       <div class="alert alert-danger" th:if="${error}" th:text="${error}"></div>
 
 
       <!-- =============================================================
-           3. TRANG CHỦ  (view = home)
+           3. TRANG CHá»¦  (view = home)
            ============================================================= -->
       <section th:if="${view == 'home'}">
-        <h3 class="mb-1">Tổng quan</h3>
-        <div class="text-secondary small mb-4">Chào mừng bạn đến với hệ thống quản lý thư viện</div>
+        <h3 class="mb-1">Tá»•ng quan</h3>
+        <div class="text-secondary small mb-4">ChÃ o má»«ng báº¡n Ä‘áº¿n vá»›i há»‡ thá»‘ng quáº£n lÃ½ thÆ° viá»‡n</div>
         <div class="panel p-4">
-          Xin chào <b sec:authentication="name"></b>. Chọn chức năng ở thanh menu bên trái để bắt đầu.
+          Xin chÃ o <b sec:authentication="name"></b>. Chá»n chá»©c nÄƒng á»Ÿ thanh menu bÃªn trÃ¡i Ä‘á»ƒ báº¯t Ä‘áº§u.
         </div>
       </section>
 
 
       <!-- =============================================================
-           3a. THÔNG TIN CÁ NHÂN + ĐỔI MẬT KHẨU  (view = profile)
+           3a. THÃ”NG TIN CÃ NHÃ‚N + Äá»”I Máº¬T KHáº¨U  (view = profile)
            ============================================================= -->
       <section th:if="${view == 'profile'}">
-        <h3 class="mb-1">Thông tin cá nhân</h3>
-        <div class="text-secondary small mb-4">Xem và cập nhật thông tin tài khoản của bạn</div>
+        <h3 class="mb-1">ThÃ´ng tin cÃ¡ nhÃ¢n</h3>
+        <div class="text-secondary small mb-4">Xem vÃ  cáº­p nháº­t thÃ´ng tin tÃ i khoáº£n cá»§a báº¡n</div>
 
         <div class="row g-3">
-          <!-- Thông tin cá nhân -->
+          <!-- ThÃ´ng tin cÃ¡ nhÃ¢n -->
           <div class="col-lg-7">
             <form class="panel p-4" th:action="@{/profile}" method="post">
-              <h5 class="mb-3">Thông tin tài khoản</h5>
+              <h5 class="mb-3">ThÃ´ng tin tÃ i khoáº£n</h5>
 
               <div class="row">
                 <div class="col mb-3">
-                  <label class="form-label">Tên đăng nhập</label>
+                  <label class="form-label">TÃªn Ä‘Äƒng nháº­p</label>
                   <input type="text" class="form-control" th:value="${account.username}" readonly>
                 </div>
                 <div class="col mb-3">
-                  <label class="form-label">Vai trò</label>
+                  <label class="form-label">Vai trÃ²</label>
                   <input type="text" class="form-control" th:value="${account.role.label}" readonly>
                 </div>
               </div>
               <div class="mb-3">
-                <label class="form-label">Họ tên</label>
+                <label class="form-label">Há» tÃªn</label>
                 <input type="text" name="fullName" class="form-control" required th:value="${account.fullName}">
               </div>
               <div class="mb-3">
@@ -266,49 +266,49 @@
                 <input type="email" name="email" class="form-control" th:value="${account.email}">
               </div>
 
-              <!-- Chỉ hiện nếu tài khoản là độc giả -->
+              <!-- Chá»‰ hiá»‡n náº¿u tÃ i khoáº£n lÃ  Ä‘á»™c giáº£ -->
               <th:block th:if="${reader != null}">
                 <div class="mb-3">
-                  <label class="form-label">Mã thẻ độc giả</label>
+                  <label class="form-label">MÃ£ tháº» Ä‘á»™c giáº£</label>
                   <input type="text" class="form-control" th:value="${reader.readerCode}" readonly>
                 </div>
                 <div class="row">
                   <div class="col mb-3">
-                    <label class="form-label">Số điện thoại</label>
+                    <label class="form-label">Sá»‘ Ä‘iá»‡n thoáº¡i</label>
                     <input type="text" name="phone" class="form-control" th:value="${reader.phone}">
                   </div>
                   <div class="col mb-3">
-                    <label class="form-label">Ngày sinh</label>
+                    <label class="form-label">NgÃ y sinh</label>
                     <input type="date" name="birthDate" class="form-control" th:value="${reader.birthDate}">
                   </div>
                 </div>
                 <div class="mb-3">
-                  <label class="form-label">Địa chỉ</label>
+                  <label class="form-label">Äá»‹a chá»‰</label>
                   <input type="text" name="address" class="form-control" th:value="${reader.address}">
                 </div>
               </th:block>
 
-              <button class="btn btn-primary">Lưu thay đổi</button>
+              <button class="btn btn-primary">LÆ°u thay Ä‘á»•i</button>
             </form>
           </div>
 
-          <!-- Đổi mật khẩu -->
+          <!-- Äá»•i máº­t kháº©u -->
           <div class="col-lg-5">
             <form class="panel p-4" th:action="@{/profile/password}" method="post">
-              <h5 class="mb-3">Đổi mật khẩu</h5>
+              <h5 class="mb-3">Äá»•i máº­t kháº©u</h5>
               <div class="mb-3">
-                <label class="form-label">Mật khẩu hiện tại</label>
+                <label class="form-label">Máº­t kháº©u hiá»‡n táº¡i</label>
                 <input type="password" name="oldPassword" class="form-control" required>
               </div>
               <div class="mb-3">
-                <label class="form-label">Mật khẩu mới</label>
+                <label class="form-label">Máº­t kháº©u má»›i</label>
                 <input type="password" name="newPassword" class="form-control" minlength="6" required>
               </div>
               <div class="mb-3">
-                <label class="form-label">Nhập lại mật khẩu mới</label>
+                <label class="form-label">Nháº­p láº¡i máº­t kháº©u má»›i</label>
                 <input type="password" name="confirm" class="form-control" minlength="6" required>
               </div>
-              <button class="btn btn-primary">Đổi mật khẩu</button>
+              <button class="btn btn-primary">Äá»•i máº­t kháº©u</button>
             </form>
           </div>
         </div>
@@ -316,40 +316,40 @@
 
 
       <!-- =============================================================
-           3b. CHỨC NĂNG ĐANG PHÁT TRIỂN  (books, borrows, resources, statistics)
-               Khi làm xong chức năng nào thì thay bằng section thật.
+           3b. CHá»¨C NÄ‚NG ÄANG PHÃT TRIá»‚N  (books, borrows, resources, statistics)
+               Khi lÃ m xong chá»©c nÄƒng nÃ o thÃ¬ thay báº±ng section tháº­t.
            ============================================================= -->
       		   <section th:if="${view == 'borrows' or view == 'resources' or view == 'statistics'}">
         <h3 class="mb-1" th:text="${title}"></h3>
-        <div class="text-secondary small mb-4">Chức năng này đang được phát triển</div>
-        <div class="panel p-5 text-center text-secondary">Sắp ra mắt</div>
+        <div class="text-secondary small mb-4">Chá»©c nÄƒng nÃ y Ä‘ang Ä‘Æ°á»£c phÃ¡t triá»ƒn</div>
+        <div class="panel p-5 text-center text-secondary">Sáº¯p ra máº¯t</div>
       </section>
 
 
       <!-- =============================================================
-           4. QUẢN LÝ TÀI KHOẢN  (view = accounts)
+           4. QUáº¢N LÃ TÃ€I KHOáº¢N  (view = accounts)
            ============================================================= -->
       <section th:if="${view == 'accounts'}">
         <div class="d-flex justify-content-between align-items-start mb-3">
           <div>
-            <h3 class="mb-0">Quản lý tài khoản</h3>
-            <div class="text-secondary small">Quản lý tài khoản Quản trị viên và Thủ thư</div>
+            <h3 class="mb-0">Quáº£n lÃ½ tÃ i khoáº£n</h3>
+            <div class="text-secondary small">Quáº£n lÃ½ tÃ i khoáº£n Quáº£n trá»‹ viÃªn vÃ  Thá»§ thÆ°</div>
           </div>
           <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#accountModal"
-                  onclick="openAccAdd()">+ Thêm tài khoản</button>
+                  onclick="openAccAdd()">+ ThÃªm tÃ i khoáº£n</button>
         </div>
 
         <form th:action="@{/accounts}" method="get" class="mb-3" style="max-width: 360px;">
           <input type="text" name="q" th:value="${q}" class="form-control"
-                 placeholder="Tìm theo tên đăng nhập, họ tên...">
+                 placeholder="TÃ¬m theo tÃªn Ä‘Äƒng nháº­p, há» tÃªn...">
         </form>
 
         <div class="panel">
           <table class="table table-hover align-middle">
             <thead>
               <tr>
-                <th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Tài khoản</th>
-                <th>Mật khẩu</th><th>Trạng thái</th><th class="text-end">Thao tác</th>
+                <th>Há» tÃªn</th><th>Email</th><th>Vai trÃ²</th><th>TÃ i khoáº£n</th>
+                <th>Máº­t kháº©u</th><th>Tráº¡ng thÃ¡i</th><th class="text-end">Thao tÃ¡c</th>
               </tr>
             </thead>
             <tbody>
@@ -363,8 +363,8 @@
                 <td class="text-primary" th:text="${a.username}"></td>
                 <td><span class="pw-text" th:text="${a.password}"></span></td>
                 <td>
-                  <span class="badge text-bg-success" th:if="${a.active}">Hoạt động</span>
-                  <span class="badge text-bg-secondary" th:unless="${a.active}">Đã khóa</span>
+                  <span class="badge text-bg-success" th:if="${a.active}">Hoáº¡t Ä‘á»™ng</span>
+                  <span class="badge text-bg-secondary" th:unless="${a.active}">ÄÃ£ khÃ³a</span>
                 </td>
                 <td class="text-end text-nowrap">
                   <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal"
@@ -372,27 +372,27 @@
                           th:data-id="${a.id}" th:data-username="${a.username}"
                           th:data-fullname="${a.fullName}" th:data-email="${a.email}"
                           th:data-role="${a.role.name()}" th:data-active="${a.active}"
-                          th:data-password="${a.password}">Sửa</button>
+                          th:data-password="${a.password}">Sá»­a</button>
 
                   <form th:action="@{/accounts/{id}/toggle(id=${a.id})}" method="post" class="d-inline">
-                    <button class="btn btn-sm btn-outline-warning" th:text="${a.active} ? 'Khóa' : 'Mở khóa'"></button>
+                    <button class="btn btn-sm btn-outline-warning" th:text="${a.active} ? 'KhÃ³a' : 'Má»Ÿ khÃ³a'"></button>
                   </form>
 
                   <form th:action="@{/accounts/{id}/delete(id=${a.id})}" method="post" class="d-inline"
-                        onsubmit="return confirm('Xóa tài khoản này?')">
-                    <button class="btn btn-sm btn-outline-danger">Xóa</button>
+                        onsubmit="return confirm('XÃ³a tÃ i khoáº£n nÃ y?')">
+                    <button class="btn btn-sm btn-outline-danger">XÃ³a</button>
                   </form>
                 </td>
               </tr>
               <tr th:if="${data.empty}">
-                <td colspan="7" class="text-center text-secondary py-4">Không có dữ liệu</td>
+                <td colspan="7" class="text-center text-secondary py-4">KhÃ´ng cÃ³ dá»¯ liá»‡u</td>
               </tr>
             </tbody>
           </table>
 
           <div class="d-flex justify-content-between align-items-center p-3 border-top border-secondary-subtle">
-            <small class="text-secondary">Hiển thị <b th:text="${data.numberOfElements}"></b> trên
-              <b th:text="${data.totalElements}"></b> tài khoản</small>
+            <small class="text-secondary">Hiá»ƒn thá»‹ <b th:text="${data.numberOfElements}"></b> trÃªn
+              <b th:text="${data.totalElements}"></b> tÃ i khoáº£n</small>
             <ul class="pagination pagination-sm mb-0" th:if="${data.totalPages > 1}">
               <li class="page-item" th:each="i : ${#numbers.sequence(0, data.totalPages - 1)}"
                   th:classappend="${i == data.number} ? 'active'">
@@ -402,22 +402,22 @@
           </div>
         </div>
 
-        <!-- Modal thêm / sửa tài khoản (danh sách vai trò chỉ có Quản trị viên, Thủ thư) -->
+        <!-- Modal thÃªm / sá»­a tÃ i khoáº£n (danh sÃ¡ch vai trÃ² chá»‰ cÃ³ Quáº£n trá»‹ viÃªn, Thá»§ thÆ°) -->
         <div class="modal fade" id="accountModal" tabindex="-1">
           <div class="modal-dialog">
             <form id="accountForm" class="modal-content" th:action="@{/accounts/save}" method="post">
               <div class="modal-header">
-                <h5 class="modal-title" id="accTitle">Thêm tài khoản</h5>
+                <h5 class="modal-title" id="accTitle">ThÃªm tÃ i khoáº£n</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
               </div>
               <div class="modal-body">
                 <input type="hidden" name="id" id="accId">
                 <div class="mb-3">
-                  <label class="form-label">Tên đăng nhập</label>
+                  <label class="form-label">TÃªn Ä‘Äƒng nháº­p</label>
                   <input type="text" name="username" id="accUsername" class="form-control" required>
                 </div>
                 <div class="mb-3">
-                  <label class="form-label">Họ tên</label>
+                  <label class="form-label">Há» tÃªn</label>
                   <input type="text" name="fullName" id="accFullName" class="form-control" required>
                 </div>
                 <div class="mb-3">
@@ -425,29 +425,29 @@
                   <input type="email" name="email" id="accEmail" class="form-control">
                 </div>
                 <div class="mb-3">
-                  <label class="form-label">Mật khẩu</label>
+                  <label class="form-label">Máº­t kháº©u</label>
                   <input type="text" name="password" id="accPassword" class="form-control pw-text"
                          minlength="6" autocomplete="off" required>
                 </div>
                 <div class="row">
                   <div class="col mb-3">
-                    <label class="form-label">Vai trò</label>
+                    <label class="form-label">Vai trÃ²</label>
                     <select name="role" id="accRole" class="form-select" required>
                       <option th:each="r : ${roles}" th:value="${r.name()}" th:text="${r.label}"></option>
                     </select>
                   </div>
                   <div class="col mb-3">
-                    <label class="form-label">Trạng thái</label>
+                    <label class="form-label">Tráº¡ng thÃ¡i</label>
                     <select name="active" id="accActive" class="form-select">
-                      <option value="true">Hoạt động</option>
-                      <option value="false">Đã khóa</option>
+                      <option value="true">Hoáº¡t Ä‘á»™ng</option>
+                      <option value="false">ÄÃ£ khÃ³a</option>
                     </select>
                   </div>
                 </div>
               </div>
               <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Lưu</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Há»§y bá»</button>
+                <button type="submit" class="btn btn-primary">LÆ°u</button>
               </div>
             </form>
           </div>
@@ -456,29 +456,29 @@
 
 
       <!-- =============================================================
-           5. QUẢN LÝ ĐỘC GIẢ  (view = readers)
+           5. QUáº¢N LÃ Äá»˜C GIáº¢  (view = readers)
            ============================================================= -->
       <section th:if="${view == 'readers'}">
         <div class="d-flex justify-content-between align-items-start mb-3">
           <div>
-            <h3 class="mb-0">Quản lý độc giả</h3>
-            <div class="text-secondary small">Theo dõi và quản lý thông tin độc giả</div>
+            <h3 class="mb-0">Quáº£n lÃ½ Ä‘á»™c giáº£</h3>
+            <div class="text-secondary small">Theo dÃµi vÃ  quáº£n lÃ½ thÃ´ng tin Ä‘á»™c giáº£</div>
           </div>
           <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#readerModal"
-                  onclick="openRdAdd()">+ Thêm độc giả</button>
+                  onclick="openRdAdd()">+ ThÃªm Ä‘á»™c giáº£</button>
         </div>
 
         <form th:action="@{/readers}" method="get" class="mb-3" style="max-width: 360px;">
           <input type="text" name="q" th:value="${q}" class="form-control"
-                 placeholder="Tìm theo mã, họ tên, email...">
+                 placeholder="TÃ¬m theo mÃ£, há» tÃªn, email...">
         </form>
 
         <div class="panel">
           <table class="table table-hover align-middle">
             <thead>
               <tr>
-                <th>Mã độc giả</th><th>Họ tên</th><th>Email</th><th>Tài khoản</th>
-                <th>Mật khẩu</th><th>Trạng thái</th><th class="text-end">Thao tác</th>
+                <th>MÃ£ Ä‘á»™c giáº£</th><th>Há» tÃªn</th><th>Email</th><th>TÃ i khoáº£n</th>
+                <th>Máº­t kháº©u</th><th>Tráº¡ng thÃ¡i</th><th class="text-end">Thao tÃ¡c</th>
               </tr>
             </thead>
             <tbody>
@@ -492,8 +492,8 @@
                 <td th:text="${r.account.username}"></td>
                 <td><span class="pw-text" th:text="${r.account.password}"></span></td>
                 <td>
-                  <span class="badge text-bg-success" th:if="${r.active}">Hoạt động</span>
-                  <span class="badge text-bg-secondary" th:unless="${r.active}">Ngừng hoạt động</span>
+                  <span class="badge text-bg-success" th:if="${r.active}">Hoáº¡t Ä‘á»™ng</span>
+                  <span class="badge text-bg-secondary" th:unless="${r.active}">Ngá»«ng hoáº¡t Ä‘á»™ng</span>
                 </td>
                 <td class="text-end text-nowrap">
                   <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal"
@@ -502,23 +502,23 @@
                           th:data-email="${r.email}" th:data-username="${r.account.username}"
                           th:data-phone="${r.phone}" th:data-address="${r.address}"
                           th:data-birth="${r.birthDate}" th:data-active="${r.active}"
-                          th:data-password="${r.account.password}">Sửa</button>
+                          th:data-password="${r.account.password}">Sá»­a</button>
 
                   <form th:action="@{/readers/{id}/delete(id=${r.id})}" method="post" class="d-inline"
-                        onsubmit="return confirm('Xóa độc giả này? Tài khoản đăng nhập của độc giả cũng bị xóa.')">
-                    <button class="btn btn-sm btn-outline-danger">Xóa</button>
+                        onsubmit="return confirm('XÃ³a Ä‘á»™c giáº£ nÃ y? TÃ i khoáº£n Ä‘Äƒng nháº­p cá»§a Ä‘á»™c giáº£ cÅ©ng bá»‹ xÃ³a.')">
+                    <button class="btn btn-sm btn-outline-danger">XÃ³a</button>
                   </form>
                 </td>
               </tr>
               <tr th:if="${data.empty}">
-                <td colspan="7" class="text-center text-secondary py-4">Không có dữ liệu</td>
+                <td colspan="7" class="text-center text-secondary py-4">KhÃ´ng cÃ³ dá»¯ liá»‡u</td>
               </tr>
             </tbody>
           </table>
 
           <div class="d-flex justify-content-between align-items-center p-3 border-top border-secondary-subtle">
-            <small class="text-secondary">Hiển thị <b th:text="${data.numberOfElements}"></b> trên
-              <b th:text="${data.totalElements}"></b> độc giả</small>
+            <small class="text-secondary">Hiá»ƒn thá»‹ <b th:text="${data.numberOfElements}"></b> trÃªn
+              <b th:text="${data.totalElements}"></b> Ä‘á»™c giáº£</small>
             <ul class="pagination pagination-sm mb-0" th:if="${data.totalPages > 1}">
               <li class="page-item" th:each="i : ${#numbers.sequence(0, data.totalPages - 1)}"
                   th:classappend="${i == data.number} ? 'active'">
@@ -528,24 +528,24 @@
           </div>
         </div>
 
-        <!-- Modal thêm / sửa độc giả (thứ tự trường khớp với cột của bảng) -->
+        <!-- Modal thÃªm / sá»­a Ä‘á»™c giáº£ (thá»© tá»± trÆ°á»ng khá»›p vá»›i cá»™t cá»§a báº£ng) -->
         <div class="modal fade" id="readerModal" tabindex="-1">
           <div class="modal-dialog">
             <form id="readerForm" class="modal-content" th:action="@{/readers/save}" method="post">
               <div class="modal-header">
-                <h5 class="modal-title" id="rdTitle">Thêm độc giả</h5>
+                <h5 class="modal-title" id="rdTitle">ThÃªm Ä‘á»™c giáº£</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
               </div>
               <div class="modal-body">
                 <input type="hidden" name="id" id="rdId">
 
                 <div class="mb-3">
-                  <label class="form-label">Mã thẻ độc giả</label>
+                  <label class="form-label">MÃ£ tháº» Ä‘á»™c giáº£</label>
                   <input type="text" name="readerCode" id="rdCode" class="form-control"
-                         placeholder="Ví dụ: DG001" required>
+                         placeholder="VÃ­ dá»¥: DG001" required>
                 </div>
                 <div class="mb-3">
-                  <label class="form-label">Họ tên</label>
+                  <label class="form-label">Há» tÃªn</label>
                   <input type="text" name="fullName" id="rdFullName" class="form-control" required>
                 </div>
                 <div class="mb-3">
@@ -555,12 +555,12 @@
 
                 <div class="row">
                   <div class="col mb-1">
-                    <label class="form-label">Tài khoản (tên đăng nhập)</label>
+                    <label class="form-label">TÃ i khoáº£n (tÃªn Ä‘Äƒng nháº­p)</label>
                     <input type="text" name="username" id="rdUsername" class="form-control"
                            minlength="4" autocomplete="off" required>
                   </div>
                   <div class="col mb-1">
-                    <label class="form-label">Mật khẩu</label>
+                    <label class="form-label">Máº­t kháº©u</label>
                     <input type="text" name="password" id="rdPassword" class="form-control pw-text"
                            minlength="6" autocomplete="off" required>
                   </div>
@@ -568,31 +568,31 @@
                 <div class="mb-3"></div>
 
                 <div class="mb-3">
-                  <label class="form-label">Trạng thái</label>
+                  <label class="form-label">Tráº¡ng thÃ¡i</label>
                   <select name="active" id="rdActive" class="form-select">
-                    <option value="true">Hoạt động</option>
-                    <option value="false">Ngừng hoạt động</option>
+                    <option value="true">Hoáº¡t Ä‘á»™ng</option>
+                    <option value="false">Ngá»«ng hoáº¡t Ä‘á»™ng</option>
                   </select>
                 </div>
 
                 <div class="row">
                   <div class="col mb-3">
-                    <label class="form-label">Số điện thoại</label>
+                    <label class="form-label">Sá»‘ Ä‘iá»‡n thoáº¡i</label>
                     <input type="text" name="phone" id="rdPhone" class="form-control">
                   </div>
                   <div class="col mb-3">
-                    <label class="form-label">Ngày sinh</label>
+                    <label class="form-label">NgÃ y sinh</label>
                     <input type="date" name="birthDate" id="rdBirth" class="form-control">
                   </div>
                 </div>
                 <div class="mb-3">
-                  <label class="form-label">Địa chỉ</label>
+                  <label class="form-label">Äá»‹a chá»‰</label>
                   <input type="text" name="address" id="rdAddress" class="form-control">
                 </div>
               </div>
               <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Lưu</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Há»§y bá»</button>
+                <button type="submit" class="btn btn-primary">LÆ°u</button>
               </div>
             </form>
           </div>
@@ -601,27 +601,28 @@
 
 
 	  <!-- =============================================================
-	       6. QUẢN LÝ SÁCH (view = books)
+	       6. QUáº¢N LÃ SÃCH (view = books)
 	       ============================================================= -->
 	  <section th:if="${view == 'books'}">
 
-	    <!-- Tiêu đề và nút thêm sách -->
+	    <!-- TiÃªu Ä‘á» vÃ  nÃºt thÃªm sÃ¡ch -->
 	    <div class="d-flex justify-content-between align-items-start mb-3">
 	      <div>
-	        <h3 class="mb-0">Quản lý sách</h3>
+	        <h3 class="mb-0">Quáº£n lÃ½ sÃ¡ch</h3>
 	        <div class="text-secondary small">
-	          Quản lý thông tin sách trong thư viện
+	          Quáº£n lÃ½ thÃ´ng tin sÃ¡ch trong thÆ° viá»‡n
 	        </div>
 	      </div>
 
-	      <button class="btn btn-primary"
-	              data-bs-toggle="modal"
-	              data-bs-target="#addBookModal">
-	        + Thêm sách
-	      </button>
+		  <button th:if="${roleCode == 0 or roleCode == 1}"
+		          class="btn btn-primary"
+		          data-bs-toggle="modal"
+		          data-bs-target="#addBookModal">
+		      + ThÃªm sÃ¡ch
+		  </button>
 	    </div>
 
-	    <!-- Tìm kiếm và lọc -->
+	    <!-- TÃ¬m kiáº¿m vÃ  lá»c -->
 	    <form th:action="@{/books}" method="get" class="row g-2 mb-3">
 
 	      <div class="col-md-5">
@@ -629,12 +630,12 @@
 	               name="q"
 	               th:value="${q}"
 	               class="form-control"
-	               placeholder="Tìm theo tên sách hoặc ISBN...">
+	               placeholder="TÃ¬m theo tÃªn sÃ¡ch hoáº·c ISBN...">
 	      </div>
 
 	      <div class="col-md-3">
 	        <select name="categoryId" class="form-select">
-	          <option value="">Tất cả thể loại</option>
+	          <option value="">Táº¥t cáº£ thá»ƒ loáº¡i</option>
 	          <option th:each="c : ${categories}"
 	                  th:value="${c.id}"
 	                  th:text="${c.name}"
@@ -648,19 +649,19 @@
 	               name="publishYear"
 	               th:value="${publishYear}"
 	               class="form-control"
-	               placeholder="Năm xuất bản">
+	               placeholder="NÄƒm xuáº¥t báº£n">
 	      </div>
 
 	      <div class="col-md-2 d-flex gap-2">
-	        <button type="submit" class="btn btn-primary">Lọc</button>
+	        <button type="submit" class="btn btn-primary">Lá»c</button>
 	        <a th:href="@{/books}" class="btn btn-outline-secondary">
-	          Xóa lọc
+	          XÃ³a lá»c
 	        </a>
 	      </div>
 
 	    </form>
 
-	    <!-- Danh sách sách -->
+	    <!-- Danh sÃ¡ch sÃ¡ch -->
 	    <div class="panel">
 	      <div class="table-responsive">
 	        <table class="table table-hover align-middle mb-0">
@@ -668,13 +669,13 @@
 	          <thead>
 	            <tr>
 	              <th>ID</th>
-	              <th>Tên sách</th>
+	              <th>TÃªn sÃ¡ch</th>
 	              <th>ISBN</th>
-	              <th>Năm xuất bản</th>
-	              <th>Tác giả</th>
-	              <th>Thể loại</th>
-	              <th>Nhà xuất bản</th>
-	              <th class="text-end">Thao tác</th>
+	              <th>NÄƒm xuáº¥t báº£n</th>
+	              <th>TÃ¡c giáº£</th>
+	              <th>Thá»ƒ loáº¡i</th>
+	              <th>NhÃ  xuáº¥t báº£n</th>
+	              <th class="text-end">Thao tÃ¡c</th>
 	            </tr>
 	          </thead>
 
@@ -690,55 +691,77 @@
 	                </div>
 	              </td>
 
-	              <td th:text="${b.isbn != null ? b.isbn : '—'}"></td>
+	              <td th:text="${b.isbn != null ? b.isbn : 'â€”'}"></td>
 	              <td th:text="${b.publishYear}"></td>
 	              <td th:text="${authorNames[b.authorId]}"></td>
 	              <td th:text="${categoryNames[b.categoryId]}"></td>
 	              <td th:text="${publisherNames[b.publisherId]}"></td>
 
+                	              <td th:with="c=${copyCounts[b.id]}">
+	                <span class="small text-secondary" th:if="${c == null}">ChÆ°a cÃ³ báº£n sao</span>
+	                <span class="badge text-bg-success"
+	                      th:if="${c != null and c.available > 0}"
+	                      th:text="${c.available} + '/' + ${c.total}"></span>
+	                <span class="badge text-bg-secondary"
+	                      th:if="${c != null and c.available == 0}"
+	                      th:text="'Háº¿t (0/' + ${c.total} + ')'"></span>
+	              </td>
 				  <td class="text-end text-nowrap">
 
-				      <!-- Nút Xem -->
-				      <button type="button"
-				              class="btn btn-sm btn-outline-info"
-				              data-bs-toggle="modal"
-				              data-bs-target="#viewBookModal"
-				              th:data-id="${b.id}"
-				              th:data-title="${b.title}"
-				              th:data-isbn="${b.isbn}"
-				              th:data-year="${b.publishYear}"
-				              th:data-author="${authorNames[b.authorId]}"
-				              th:data-category="${categoryNames[b.categoryId]}"
-				              th:data-publisher="${publisherNames[b.publisherId]}"
-				              th:data-description="${b.description}"
-				              th:data-cover="${b.coverUrl}"
-				              onclick="viewBook(this)">
-				          Xem
-				      </button>
+				      <!-- Admin vÃ  Thá»§ thÆ° -->
+				      <th:block th:if="${roleCode == 0 or roleCode == 1}">
 
-					  <!-- Nút Sửa -->
-					  <a th:href="@{/books(editId=${b.id}, q=${q}, categoryId=${categoryId}, publishYear=${publishYear}, page=${data.number})}"
-					     class="btn btn-sm btn-outline-warning">
-					      Sửa
-					  </a>
-
-					  <!-- Nút Xóa -->
-				      <form th:action="@{/books/{id}/delete(id=${b.id})}"
-				            method="post"
-				            class="d-inline"
-				            onsubmit="return confirm('Bạn có chắc muốn xóa sách này?')">
-
-				          <button type="submit" class="btn btn-sm btn-outline-danger">
-				              Xóa
+				          <!-- NÃºt Xem -->
+				          <button type="button"
+				                  class="btn btn-sm btn-outline-info"
+				                  data-bs-toggle="modal"
+				                  data-bs-target="#viewBookModal"
+				                  th:data-id="${b.id}"
+				                  th:data-title="${b.title}"
+				                  th:data-isbn="${b.isbn}"
+				                  th:data-year="${b.publishYear}"
+				                  th:data-author="${authorNames[b.authorId]}"
+				                  th:data-category="${categoryNames[b.categoryId]}"
+				                  th:data-publisher="${publisherNames[b.publisherId]}"
+				                  th:data-description="${b.description}"
+				                  th:data-cover="${b.coverUrl}"
+				                  onclick="viewBook(this)">
+				              Xem
 				          </button>
-				      </form>
+
+				          <!-- NÃºt Sá»­a -->
+				          <a th:href="@{/books(editId=${b.id}, q=${q}, categoryId=${categoryId}, publishYear=${publishYear}, page=${data.number})}"
+				             class="btn btn-sm btn-outline-warning">
+				              Sá»­a
+				          </a>
+
+				          <!-- NÃºt XÃ³a -->
+				          <form th:action="@{/books/{id}/delete(id=${b.id})}"
+				                method="post"
+				                class="d-inline"
+				                onsubmit="return confirm('Báº¡n cÃ³ cháº¯c muá»‘n xÃ³a sÃ¡ch nÃ y?')">
+				              <button type="submit" class="btn btn-sm btn-outline-danger">
+				                  XÃ³a
+				              </button>
+				          </form>
+
+				      </th:block>
+
+				      <!-- Äá»™c giáº£ -->
+					  <button th:if="${roleCode == 2}"
+					          type="button"
+					          class="btn btn-sm btn-outline-primary"
+					          onclick="alert('Chá»©c nÄƒng gá»­i yÃªu cáº§u mÆ°á»£n sÃ¡ch sáº½ Ä‘Æ°á»£c tÃ­ch há»£p sau.')">
+					      MÆ°á»£n sÃ¡ch
+					  </button>
+
 				  </td>
 	            </tr>
 
 	            <tr th:if="${data.empty}">
 	              <td colspan="8"
 	                  class="text-center text-secondary py-4">
-	                Không có sách phù hợp
+	                KhÃ´ng cÃ³ sÃ¡ch phÃ¹ há»£p
 	              </td>
 	            </tr>
 	          </tbody>
@@ -746,15 +769,15 @@
 	        </table>
 	      </div>
 
-	      <!-- Phân trang -->
+	      <!-- PhÃ¢n trang -->
 	      <div class="d-flex justify-content-between align-items-center p-3 border-top border-secondary-subtle">
 
 	        <small class="text-secondary">
-	          Hiển thị
+	          Hiá»ƒn thá»‹
 	          <b th:text="${data.numberOfElements}"></b>
-	          trên
+	          trÃªn
 	          <b th:text="${data.totalElements}"></b>
-	          sách
+	          sÃ¡ch
 	        </small>
 
 	        <ul class="pagination pagination-sm mb-0"
@@ -774,7 +797,7 @@
 	      </div>
 	    </div>
 
-	    <!-- Modal thêm sách -->
+	    <!-- Modal thÃªm sÃ¡ch -->
 	    <div class="modal fade" id="addBookModal" tabindex="-1">
 	      <div class="modal-dialog modal-lg">
 
@@ -785,7 +808,7 @@
 			<input type="hidden" name="id" id="bookId">
 
 	          <div class="modal-header">
-	            <h5 class="modal-title" id="bookModalTitle">Thêm sách mới</h5>
+	            <h5 class="modal-title" id="bookModalTitle">ThÃªm sÃ¡ch má»›i</h5>
 	            <button type="button"
 	                    class="btn-close"
 	                    data-bs-dismiss="modal">
@@ -795,22 +818,22 @@
 	          <div class="modal-body">
 
 	            <div class="mb-3">
-	              <label class="form-label">Tên sách</label>
+	              <label class="form-label">TÃªn sÃ¡ch</label>
 	              <input type="text"
 	                     name="title"
 	                     class="form-control"
-	                     placeholder="Nhập tên sách"
+	                     placeholder="Nháº­p tÃªn sÃ¡ch"
 	                     required>
 	            </div>
 
 	            <div class="row">
 	              <div class="col-md-6 mb-3">
-	                <label class="form-label">Tác giả</label>
+	                <label class="form-label">TÃ¡c giáº£</label>
 	                <input type="text"
 	                       name="authorName"
 	                       class="form-control"
 	                       list="authorOptions"
-	                       placeholder="Nhập tên tác giả"
+	                       placeholder="Nháº­p tÃªn tÃ¡c giáº£"
 	                       required>
 
 	                <datalist id="authorOptions">
@@ -821,12 +844,12 @@
 	              </div>
 
 	              <div class="col-md-6 mb-3">
-	                <label class="form-label">Nhà xuất bản</label>
+	                <label class="form-label">NhÃ  xuáº¥t báº£n</label>
 	                <input type="text"
 	                       name="publisherName"
 	                       class="form-control"
 	                       list="publisherOptions"
-	                       placeholder="Nhập nhà xuất bản"
+	                       placeholder="Nháº­p nhÃ  xuáº¥t báº£n"
 	                       required>
 
 	                <datalist id="publisherOptions">
@@ -839,12 +862,12 @@
 
 	            <div class="row">
 	              <div class="col-md-6 mb-3">
-	                <label class="form-label">Thể loại</label>
+	                <label class="form-label">Thá»ƒ loáº¡i</label>
 	                <select name="categoryId"
 	                        class="form-select"
 	                        required>
 
-	                  <option value="">-- Chọn thể loại --</option>
+	                  <option value="">-- Chá»n thá»ƒ loáº¡i --</option>
 	                  <option th:each="c : ${categories}"
 	                          th:value="${c.id}"
 	                          th:text="${c.name}">
@@ -853,27 +876,27 @@
 	              </div>
 
 	              <div class="col-md-6 mb-3">
-	                <label class="form-label">Năm xuất bản</label>
+	                <label class="form-label">NÄƒm xuáº¥t báº£n</label>
 	                <input type="number"
 	                       name="publishYear"
 	                       class="form-control"
 	                       min="1000"
 	                       max="2100"
-	                       placeholder="Ví dụ: 2024"
+	                       placeholder="VÃ­ dá»¥: 2024"
 	                       required>
 	              </div>
 	            </div>
 
 	            <div class="mb-3">
-	              <label class="form-label">Mô tả</label>
+	              <label class="form-label">MÃ´ táº£</label>
 	              <textarea name="description"
 	                        class="form-control"
 	                        rows="3"
-	                        placeholder="Nhập mô tả sách"></textarea>
+	                        placeholder="Nháº­p mÃ´ táº£ sÃ¡ch"></textarea>
 	            </div>
 
 	            <div class="small text-secondary">
-	              ISBN sẽ được hệ thống tự động tạo khi thêm sách.
+	              ISBN sáº½ Ä‘Æ°á»£c há»‡ thá»‘ng tá»± Ä‘á»™ng táº¡o khi thÃªm sÃ¡ch.
 	            </div>
 
 	          </div>
@@ -882,11 +905,11 @@
 	            <button type="button"
 	                    class="btn btn-outline-secondary"
 	                    data-bs-dismiss="modal">
-	              Hủy bỏ
+	              Há»§y bá»
 	            </button>
 
 	            <button type="submit" class="btn btn-primary">
-	              Lưu sách
+	              LÆ°u sÃ¡ch
 	            </button>
 	          </div>
 
@@ -894,7 +917,7 @@
 	      </div>
 	    </div>
 
-		  <!-- Modal sửa sách -->
+		  <!-- Modal sá»­a sÃ¡ch -->
 		  <div class="modal fade"
 		  id="editBookModal"
 		  tabindex="-1"
@@ -910,16 +933,16 @@
 						th:value="${editingBook != null ? editingBook.id : ''}">
 						
 		              <div class="modal-header">
-		                  <h5 class="modal-title">Sửa thông tin sách</h5>
+		                  <h5 class="modal-title">Sá»­a thÃ´ng tin sÃ¡ch</h5>
 						  <a th:href="@{/books(q=${q}, categoryId=${categoryId}, publishYear=${publishYear}, page=${data.number})}"
 						  class="btn-close"
-						  aria-label="Đóng"></a>
+						  aria-label="ÄÃ³ng"></a>
 		              </div>
 
 		              <div class="modal-body">
 
 						<div class="mb-3">
-						    <label class="form-label">Tên sách</label>
+						    <label class="form-label">TÃªn sÃ¡ch</label>
 						    <input type="text"
 						           name="title"
 						           class="form-control"
@@ -929,7 +952,7 @@
 
 						<div class="row">
 						    <div class="col-md-6 mb-3">
-						        <label class="form-label">Tác giả</label>
+						        <label class="form-label">TÃ¡c giáº£</label>
 						        <input type="text"
 						               name="authorName"
 						               class="form-control"
@@ -938,7 +961,7 @@
 						    </div>
 
 						    <div class="col-md-6 mb-3">
-						        <label class="form-label">Nhà xuất bản</label>
+						        <label class="form-label">NhÃ  xuáº¥t báº£n</label>
 						        <input type="text"
 						               name="publisherName"
 						               class="form-control"
@@ -949,9 +972,9 @@
 
 						<div class="row">
 						    <div class="col-md-6 mb-3">
-						        <label class="form-label">Thể loại</label>
+						        <label class="form-label">Thá»ƒ loáº¡i</label>
 						        <select name="categoryId" class="form-select" required>
-						            <option value="">-- Chọn thể loại --</option>
+						            <option value="">-- Chá»n thá»ƒ loáº¡i --</option>
 
 						            <option th:each="c : ${categories}"
 						                    th:value="${c.id}"
@@ -962,7 +985,7 @@
 						    </div>
 
 						    <div class="col-md-6 mb-3">
-						        <label class="form-label">Năm xuất bản</label>
+						        <label class="form-label">NÄƒm xuáº¥t báº£n</label>
 						        <input type="number"
 						               name="publishYear"
 						               class="form-control"
@@ -974,16 +997,16 @@
 						</div>
 
 						<div class="mb-3">
-						    <label class="form-label">Mô tả</label>
+						    <label class="form-label">MÃ´ táº£</label>
 						    <textarea name="description"
 						              class="form-control"
 						              rows="3"
-						              placeholder="Nhập mô tả sách"
+						              placeholder="Nháº­p mÃ´ táº£ sÃ¡ch"
 						              th:text="${editingBook.description}"></textarea>
 						</div>
 
 						<div class="small text-secondary">
-						    ISBN của sách được giữ nguyên khi cập nhật.
+						    ISBN cá»§a sÃ¡ch Ä‘Æ°á»£c giá»¯ nguyÃªn khi cáº­p nháº­t.
 						</div>
 
 						</div>
@@ -991,10 +1014,10 @@
 		              <div class="modal-footer">
 						<a th:href="@{/books(q=${q}, categoryId=${categoryId}, publishYear=${publishYear}, page=${data.number})}"
 						   class="btn btn-outline-secondary">
-						    Hủy bỏ
+						    Há»§y bá»
 						</a>
 		                  <button type="submit" class="btn btn-primary">
-		                      Lưu thay đổi
+		                      LÆ°u thay Ä‘á»•i
 		                  </button>
 		              </div>
 
@@ -1019,10 +1042,10 @@
 <script>
   const el = id => document.getElementById(id);
 
-  // ---------- Modal tài khoản ----------
+  // ---------- Modal tÃ i khoáº£n ----------
   function openAccAdd() {
     el('accountForm').reset();
-    el('accTitle').textContent = 'Thêm tài khoản';
+    el('accTitle').textContent = 'ThÃªm tÃ i khoáº£n';
     el('accId').value = '';
     el('accUsername').readOnly = false;
     el('accPassword').value = '';
@@ -1030,21 +1053,21 @@
 
   function openAccEdit(btn) {
     const d = btn.dataset;
-    el('accTitle').textContent = 'Sửa tài khoản';
+    el('accTitle').textContent = 'Sá»­a tÃ i khoáº£n';
     el('accId').value = d.id;
     el('accUsername').value = d.username;
     el('accUsername').readOnly = true;
     el('accFullName').value = d.fullname;
     el('accEmail').value = d.email || '';
-    el('accPassword').value = d.password || '';     // hiện mật khẩu hiện tại
+    el('accPassword').value = d.password || '';     // hiá»‡n máº­t kháº©u hiá»‡n táº¡i
     el('accRole').value = d.role;
     el('accActive').value = d.active;
   }
 
-  // ---------- Modal độc giả ----------
+  // ---------- Modal Ä‘á»™c giáº£ ----------
   function openRdAdd() {
     el('readerForm').reset();
-    el('rdTitle').textContent = 'Thêm độc giả';
+    el('rdTitle').textContent = 'ThÃªm Ä‘á»™c giáº£';
     el('rdId').value = '';
     el('rdUsername').readOnly = false;
     el('rdPassword').value = '';
@@ -1052,14 +1075,14 @@
 
   function openRdEdit(btn) {
     const d = btn.dataset;
-    el('rdTitle').textContent = 'Sửa độc giả';
+    el('rdTitle').textContent = 'Sá»­a Ä‘á»™c giáº£';
     el('rdId').value = d.id;
     el('rdCode').value = d.code;
     el('rdFullName').value = d.fullname;
     el('rdEmail').value = d.email || '';
     el('rdUsername').value = d.username;
     el('rdUsername').readOnly = true;
-    el('rdPassword').value = d.password || '';      // hiện mật khẩu hiện tại
+    el('rdPassword').value = d.password || '';      // hiá»‡n máº­t kháº©u hiá»‡n táº¡i
     el('rdPhone').value = d.phone || '';
     el('rdAddress').value = d.address || '';
     el('rdBirth').value = d.birth || '';
