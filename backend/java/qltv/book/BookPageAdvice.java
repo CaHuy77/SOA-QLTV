@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
 import jakarta.servlet.http.HttpServletRequest;
+import qltv.borrow.service.BookCopyService;
 import qltv.borrow.service.BorrowService;
 
 @ControllerAdvice
@@ -19,12 +20,14 @@ public class BookPageAdvice {
     private final BookService bookService;
     private final JdbcTemplate jdbcTemplate;
     private final BorrowService borrowService;
+    private final BookCopyService bookCopyService;
 
     public BookPageAdvice(BookService bookService, JdbcTemplate jdbcTemplate,
-                          BorrowService borrowService) {
+                          BorrowService borrowService, BookCopyService bookCopyService) {
         this.bookService = bookService;
         this.jdbcTemplate = jdbcTemplate;
         this.borrowService = borrowService;
+        this.bookCopyService = bookCopyService;
     }
 
     @ModelAttribute
@@ -39,6 +42,7 @@ public class BookPageAdvice {
         String yearParam = request.getParameter("publishYear");
         String pageParam = request.getParameter("page");
         String editIdParam = request.getParameter("editId");
+        String copiesOfParam = request.getParameter("copiesOf");
 
         Long categoryId = null;
         Integer publishYear = null;
@@ -113,6 +117,18 @@ public class BookPageAdvice {
 
             } catch (NumberFormatException e) {
                 model.addAttribute("editingBook", null);
+            }
+        }
+
+        // Mở modal quản lý bản sao của một đầu sách
+        if (copiesOfParam != null && !copiesOfParam.isBlank()) {
+            try {
+                Long copiesOf = Long.parseLong(copiesOfParam);
+                Book copyBook = bookService.findById(copiesOf);
+                model.addAttribute("copyBook", copyBook);
+                model.addAttribute("bookCopies", bookCopyService.listCopies(copiesOf));
+            } catch (IllegalArgumentException e) {
+                model.addAttribute("copyBook", null);
             }
         }
     }

@@ -1,7 +1,10 @@
 // backend/java/qltv/borrow/service/BorrowService.java
 package qltv.borrow.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -21,8 +24,10 @@ import qltv.account.Account;
 import qltv.account.AccountRepository;
 import qltv.book.Book;
 import qltv.book.BookRepository;
+import qltv.borrow.config.BorrowProperties;
 import qltv.borrow.dto.BookOption;
 import qltv.borrow.dto.BorrowDetail;
+import qltv.borrow.dto.BorrowHistoryRow;
 import qltv.borrow.dto.BorrowItemRow;
 import qltv.borrow.dto.BorrowRow;
 import qltv.borrow.dto.BorrowStats;
@@ -34,29 +39,35 @@ import qltv.borrow.entity.BorrowItem;
 import qltv.borrow.enums.BorrowItemStatus;
 import qltv.borrow.enums.BorrowStatus;
 import qltv.borrow.enums.CopyStatus;
+import qltv.borrow.enums.DepositStatus;
+import qltv.borrow.enums.ReturnCondition;
 import qltv.borrow.repository.BookCopyCount;
 import qltv.borrow.repository.BookCopyRepository;
+import qltv.borrow.repository.BorrowHistoryProjection;
 import qltv.borrow.repository.BorrowItemRepository;
 import qltv.borrow.repository.BorrowRepository;
 import qltv.reader.Reader;
 import qltv.reader.ReaderRepository;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import qltv.borrow.dto.BorrowHistoryRow;
 
-/** Dịch vụ mượn - trả sách (FR16 - FR21). */
+/** Dịch vụ mượn - trả sách, đặt cọc và quyết toán cọc (FR16 - FR21). */
 @Service
 public class BorrowService {
 
-    /** Thời hạn mượn mặc định, tính bằng ngày. */
+    /** Giá trị mặc định (có thể đổi trong application.properties qua app.borrow.*). */
     public static final int LOAN_DAYS = 14;
-
-    /** Số cuốn tối đa một độc giả được mượn cùng lúc. */
     public static final int MAX_ACTIVE_ITEMS = 5;
+    public static final long DEPOSIT_PER_ITEM = 100_000L;
+    public static final long LATE_FEE_PER_DAY = 5_000L;
 
     /** Các trạng thái phiếu mà độc giả vẫn chưa trả hết sách. */
     private static final List<BorrowStatus> UNRETURNED =
             List.of(BorrowStatus.BORROWING, BorrowStatus.OVERDUE);
+
+    /** Các trạng thái cuốn sách đang chiếm suất mượn của độc giả. */
+    private static final List<BorrowItemStatus> ACTIVE_ITEM_STATUSES =
+            List.of(BorrowItemStatus.PENDING, BorrowItemStatus.BORROWING);
+
+    private static final int HISTORY_PAGE_SIZE = 20;
 
     private final BorrowRepository borrowRepository;
     private final BorrowItemRepository borrowItemRepository;
@@ -64,38 +75,54 @@ public class BorrowService {
     private final ReaderRepository readerRepository;
     private final BookRepository bookRepository;
     private final AccountRepository accountRepository;
+    private final BorrowProperties properties;
 
     public BorrowService(BorrowRepository borrowRepository,
                          BorrowItemRepository borrowItemRepository,
                          BookCopyRepository bookCopyRepository,
                          ReaderRepository readerRepository,
                          BookRepository bookRepository,
-                         AccountRepository accountRepository) {
+                         AccountRepository accountRepository,
+                         BorrowProperties properties) {
         this.borrowRepository = borrowRepository;
         this.borrowItemRepository = borrowItemRepository;
         this.bookCopyRepository = bookCopyRepository;
         this.readerRepository = readerRepository;
         this.bookRepository = bookRepository;
         this.accountRepository = accountRepository;
+        this.properties = properties;
+    }
+
+    public int getLoanDays() {
+        return properties.getLoanDays();
+    }
+
+    public int getMaxActiveItems() {
+        return properties.getMaxActiveItems();
+    }
+
+    public long getDepositPerItem() {
+        return properties.getDepositPerItem();
+    }
+
+    public long getLateFeePerDay() {
+        return properties.getLateFeePerDay();
     }
 
     // =====================================================================
-    // LẬP PHIẾU MƯỢN  (FR16, FR17, FR18, FR20)
+    // LẬP PHIẾU MƯỢN + GIỮ CHỖ + CHỜ THANH TOÁN CỌC
     // =====================================================================
 
     /**
-     * Lập phiếu mượn cho độc giả.
+     * Lập phiếu mượn ở trạng thái PENDING_DEPOSIT và giữ chỗ bản sao (RESERVED).
+     * Phiếu chỉ chuyển sang BORROWING sau khi cổng thanh toán xác nhận đã cọc.
      *
-     * @param readerId    id độc giả (readers.id)
-     * @param bookIds     các đầu sách muốn mượn (books.id), mỗi đầu sách một cuốn
-     * @param librarianId id tài khoản thủ thư lập phiếu (accounts.id)
+     * @param bookIds mỗi đầu sách chọn một cuốn
      * @return id phiếu mượn vừa tạo
-     * @throws IllegalArgumentException khi không đủ điều kiện mượn (message tiếng Việt)
      */
     @Transactional
     public Long createBorrow(Long readerId, List<Long> bookIds, Long librarianId) {
 
-        // ---- 1. Kiểm tra dữ liệu đầu vào ----
         if (readerId == null) {
             throw new IllegalArgumentException("Vui lòng chọn độc giả");
         }
@@ -117,12 +144,15 @@ public class BorrowService {
         // Khóa theo thứ tự id tăng dần để hai giao dịch không khóa chéo nhau (deadlock)
         List<Long> sortedBookIds = distinct.stream().sorted().toList();
 
-        // ---- 2. Kiểm tra độc giả (FR17) ----
-        Reader reader = readerRepository.findById(readerId)
+        // Khóa dòng độc giả để kiểm tra giới hạn mượn và tạo phiếu là nguyên tử
+        Reader reader = readerRepository.findByIdForUpdate(readerId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy độc giả"));
 
         if (!reader.isActive()) {
             throw new IllegalArgumentException("Thẻ độc giả đã bị khóa, không thể mượn sách");
+        }
+        if (reader.getAccount() == null || !reader.getAccount().isActive()) {
+            throw new IllegalArgumentException("Tài khoản độc giả đã bị khóa, không thể mượn sách");
         }
 
         LocalDate today = LocalDate.now();
@@ -133,54 +163,167 @@ public class BorrowService {
                     "Độc giả đang có sách quá hạn chưa trả, không thể mượn thêm");
         }
 
-        long borrowing = borrowItemRepository.countBorrowingByReader(readerId);
-        if (borrowing + sortedBookIds.size() > MAX_ACTIVE_ITEMS) {
+        long activeItems = borrowItemRepository.countActiveByReader(readerId, ACTIVE_ITEM_STATUSES);
+        int maxItems = properties.getMaxActiveItems();
+        if (activeItems + sortedBookIds.size() > maxItems) {
             throw new IllegalArgumentException(
-                    "Độc giả đang mượn " + borrowing + " cuốn, chỉ được mượn tối đa "
-                            + MAX_ACTIVE_ITEMS + " cuốn cùng lúc");
+                    "Độc giả đang mượn/giữ chỗ " + activeItems + " cuốn, chỉ được mượn tối đa "
+                            + maxItems + " cuốn cùng lúc");
         }
 
-        // ---- 3. Kiểm tra sách, giữ bản sao còn trống (FR17, FR20) ----
         Borrow borrow = new Borrow();
         borrow.setReaderId(readerId);
         borrow.setLibrarianId(librarianId);
-        borrow.setBorrowDate(today);
-        borrow.setDueDate(today.plusDays(LOAN_DAYS));
-        borrow.setStatus(BorrowStatus.BORROWING);
+        borrow.setStatus(BorrowStatus.PENDING_DEPOSIT);
+        borrow.setDepositStatus(DepositStatus.UNPAID);
+        borrow.setDepositAmount(BigDecimal.valueOf(properties.getDepositPerItem())
+                .multiply(BigDecimal.valueOf(sortedBookIds.size())));
+        // borrowDate/dueDate để null, gán khi thanh toán cọc thành công
 
         for (Long bookId : sortedBookIds) {
             Book book = bookRepository.findById(bookId)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Không tìm thấy sách có mã " + bookId));
 
-            // Có khóa dòng: hai thủ thư cùng mượn một cuốn cuối cùng thì chỉ một người được (NFR13)
+            // Khóa dòng bản sao: hai thủ thư cùng lấy cuốn cuối cùng thì chỉ một người được
             BookCopy copy = bookCopyRepository
                     .findFirstByBookIdAndStatusOrderByIdAsc(bookId, CopyStatus.AVAILABLE)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Sách \"" + book.getTitle() + "\" hiện không còn bản nào để mượn"));
 
-            copy.setStatus(CopyStatus.BORROWED);
+            copy.setStatus(CopyStatus.RESERVED);
             bookCopyRepository.save(copy);
 
             BorrowItem item = new BorrowItem();
             item.setCopyId(copy.getId());
-            item.setStatus(BorrowItemStatus.BORROWING);
+            item.setStatus(BorrowItemStatus.PENDING);
             borrow.addItem(item);
         }
 
-        // ---- 4. Lưu phiếu và các dòng sách (FR18) ----
-        // Nếu bất kỳ bước nào ở trên lỗi, cả giao dịch bị hủy: không có bản sao nào bị đổi trạng thái (NFR20)
         return borrowRepository.save(borrow).getId();
     }
 
+    /**
+     * Xác nhận đã thanh toán cọc (gọi từ callback cổng thanh toán hoặc mock khi test).
+     * Idempotent: gọi lặp lại cho phiếu đã thanh toán không gây lỗi, không đổi dữ liệu.
+     */
+    @Transactional
+    public void confirmDepositPaid(Long borrowId, long amount, String transactionRef) {
+        Borrow borrow = lockBorrow(borrowId);
+
+        if (borrow.getStatus() == BorrowStatus.CANCELLED) {
+            throw new IllegalArgumentException("Phiếu mượn đã bị hủy, không thể thanh toán cọc");
+        }
+
+        // Callback gọi lặp: phiếu đã qua bước thanh toán thì bỏ qua
+        if (borrow.getDepositStatus() != DepositStatus.UNPAID) {
+            return;
+        }
+
+        if (borrow.getStatus() != BorrowStatus.PENDING_DEPOSIT) {
+            throw new IllegalArgumentException("Phiếu mượn không ở trạng thái chờ thanh toán cọc");
+        }
+
+        if (amount <= 0
+                || BigDecimal.valueOf(amount).compareTo(borrow.getDepositAmount()) != 0) {
+            throw new IllegalArgumentException("Số tiền thanh toán không khớp tiền cọc của phiếu");
+        }
+
+        if (transactionRef == null || transactionRef.isBlank()) {
+            throw new IllegalArgumentException("Thiếu mã giao dịch thanh toán");
+        }
+
+        LocalDate today = LocalDate.now();
+        borrow.setDepositStatus(DepositStatus.PAID);
+        borrow.setPaidAt(LocalDateTime.now());
+        borrow.setPaymentRef(transactionRef.trim());
+        borrow.setStatus(BorrowStatus.BORROWING);
+        borrow.setBorrowDate(today);
+        borrow.setDueDate(today.plusDays(properties.getLoanDays()));
+
+        for (BorrowItem item : borrow.getItems()) {
+            if (item.getStatus() != BorrowItemStatus.PENDING) {
+                throw new IllegalArgumentException("Phiếu mượn có cuốn sách không còn ở trạng thái chờ cọc");
+            }
+            item.setStatus(BorrowItemStatus.BORROWING);
+
+            BookCopy copy = bookCopyRepository.findById(item.getCopyId())
+                    .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản sao sách"));
+            if (copy.getStatus() != CopyStatus.RESERVED) {
+                throw new IllegalArgumentException(
+                        "Bản sao \"" + copy.getBarcode() + "\" không còn được giữ chỗ cho phiếu này");
+            }
+            copy.setStatus(CopyStatus.BORROWED);
+            bookCopyRepository.save(copy);
+        }
+    }
+
+    /**
+     * Hủy phiếu đang chờ thanh toán cọc và giải phóng bản sao đang giữ chỗ.
+     * Độc giả chỉ được hủy phiếu của chính mình; nhân viên được hủy bất kỳ phiếu chờ cọc nào.
+     */
+    @Transactional
+    public void cancelPendingBorrow(Long borrowId, Long readerId, boolean staff) {
+        Borrow borrow = lockBorrow(borrowId);
+
+        if (!staff && (readerId == null || !readerId.equals(borrow.getReaderId()))) {
+            throw new IllegalArgumentException("Bạn không có quyền hủy phiếu mượn này");
+        }
+        if (borrow.getStatus() != BorrowStatus.PENDING_DEPOSIT) {
+            throw new IllegalArgumentException("Chỉ có thể hủy phiếu đang chờ thanh toán cọc");
+        }
+        cancelLocked(borrow);
+    }
+
+    /** Tự động hủy các phiếu chờ cọc quá thời gian giữ chỗ (mặc định 24 giờ). */
+    @Transactional
+    public int expirePendingBorrows() {
+        int hours = properties.getPendingExpireHours();
+        if (hours <= 0) {
+            return 0;
+        }
+        LocalDateTime cutoff = LocalDateTime.now().minusHours(hours);
+        List<Borrow> expired = borrowRepository.findByStatusAndCreatedAtBefore(
+                BorrowStatus.PENDING_DEPOSIT, cutoff);
+        int count = 0;
+        for (Borrow candidate : expired) {
+            Borrow locked = borrowRepository.findByIdForUpdate(candidate.getId()).orElse(null);
+            if (locked != null && locked.getStatus() == BorrowStatus.PENDING_DEPOSIT) {
+                cancelLocked(locked);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void cancelLocked(Borrow borrow) {
+        for (BorrowItem item : borrow.getItems()) {
+            if (item.getStatus() == BorrowItemStatus.PENDING) {
+                item.setStatus(BorrowItemStatus.CANCELLED);
+                BookCopy copy = bookCopyRepository.findById(item.getCopyId()).orElse(null);
+                if (copy != null && copy.getStatus() == CopyStatus.RESERVED) {
+                    copy.setStatus(CopyStatus.AVAILABLE);
+                    bookCopyRepository.save(copy);
+                }
+            }
+        }
+        borrow.setStatus(BorrowStatus.CANCELLED);
+    }
+
     // =====================================================================
-    // GHI NHẬN TRẢ SÁCH  (FR19, FR20)
+    // GHI NHẬN TRẢ SÁCH + QUYẾT TOÁN CỌC
     // =====================================================================
 
-    /** Trả một cuốn trong phiếu. Phiếu thành RETURNED khi mọi cuốn đã được trả. */
+    /**
+     * Trả một cuốn trong phiếu.
+     *
+     * @param condition    NORMAL / DAMAGED / LOST
+     * @param compensation tiền bồi thường khi hỏng (0..tiền cọc 1 cuốn); khi LOST tự tính bằng tiền cọc 1 cuốn
+     */
     @Transactional
-    public void returnItem(Long borrowId, Long itemId) {
+    public void returnItem(Long borrowId, Long itemId, ReturnCondition condition, BigDecimal compensation) {
         Borrow borrow = lockBorrow(borrowId);
+        requireReturnableBorrow(borrow);
 
         BorrowItem item = borrow.getItems().stream()
                 .filter(i -> i.getId().equals(itemId))
@@ -189,22 +332,20 @@ public class BorrowService {
                         "Không tìm thấy cuốn sách này trong phiếu mượn"));
 
         if (item.getStatus() != BorrowItemStatus.BORROWING) {
-            throw new IllegalArgumentException("Cuốn sách này đã được trả trước đó");
+            throw new IllegalArgumentException("Cuốn sách này đã được xử lý trước đó");
         }
 
-        giveBack(item, LocalDate.now());
-
-        boolean allReturned = borrow.getItems().stream()
-                .noneMatch(i -> i.getStatus() == BorrowItemStatus.BORROWING);
-        if (allReturned) {
-            borrow.setStatus(BorrowStatus.RETURNED);
-        }
+        LocalDate today = LocalDate.now();
+        processReturn(borrow, item, condition == null ? ReturnCondition.NORMAL : condition,
+                compensation, today);
+        finishIfAllProcessed(borrow);
     }
 
-    /** Trả tất cả các cuốn còn lại của phiếu. */
+    /** Trả tất cả các cuốn còn lại của phiếu ở tình trạng bình thường. */
     @Transactional
     public void returnAll(Long borrowId) {
         Borrow borrow = lockBorrow(borrowId);
+        requireReturnableBorrow(borrow);
 
         List<BorrowItem> pending = borrow.getItems().stream()
                 .filter(i -> i.getStatus() == BorrowItemStatus.BORROWING)
@@ -215,35 +356,125 @@ public class BorrowService {
         }
 
         LocalDate today = LocalDate.now();
-        pending.forEach(item -> giveBack(item, today));
-
-        borrow.setStatus(BorrowStatus.RETURNED);
+        for (BorrowItem item : pending) {
+            processReturn(borrow, item, ReturnCondition.NORMAL, BigDecimal.ZERO, today);
+        }
+        finishIfAllProcessed(borrow);
     }
 
-    private Borrow lockBorrow(Long borrowId) {
-        return borrowRepository.findByIdForUpdate(borrowId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiếu mượn"));
+    private void requireReturnableBorrow(Borrow borrow) {
+        if (borrow.getStatus() != BorrowStatus.BORROWING
+                && borrow.getStatus() != BorrowStatus.OVERDUE) {
+            throw new IllegalArgumentException(
+                    "Chỉ có thể trả sách cho phiếu đang mượn hoặc quá hạn");
+        }
     }
 
-    /** Ghi ngày trả và trả bản sao về trạng thái còn trong kho. */
-    private void giveBack(BorrowItem item, LocalDate today) {
-        item.setStatus(BorrowItemStatus.RETURNED);
+    private void processReturn(Borrow borrow, BorrowItem item, ReturnCondition condition,
+                               BigDecimal compensation, LocalDate today) {
+        BigDecimal fine = overdueFine(borrow.getDueDate(), today);
+        BigDecimal comp = normalizeCompensation(condition, compensation);
+
+        item.setFine(fine);
+        item.setCompensationAmount(comp);
         item.setReturnDate(today);
+        item.setStatus(condition == ReturnCondition.LOST
+                ? BorrowItemStatus.LOST : BorrowItemStatus.RETURNED);
 
         BookCopy copy = bookCopyRepository.findById(item.getCopyId())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy bản sao sách"));
-        copy.setStatus(CopyStatus.AVAILABLE);
+        switch (condition) {
+            case NORMAL -> copy.setStatus(CopyStatus.AVAILABLE);
+            case DAMAGED -> copy.setStatus(CopyStatus.DAMAGED);
+            case LOST -> copy.setStatus(CopyStatus.LOST);
+        }
         bookCopyRepository.save(copy);
     }
+
+    private BigDecimal normalizeCompensation(ReturnCondition condition, BigDecimal compensation) {
+        return switch (condition) {
+            case NORMAL -> BigDecimal.ZERO;
+            case LOST -> BigDecimal.valueOf(properties.getDepositPerItem());
+            case DAMAGED -> {
+                BigDecimal value = compensation == null ? BigDecimal.ZERO : compensation;
+                if (value.signum() < 0) {
+                    throw new IllegalArgumentException("Mức bồi thường không được âm");
+                }
+                if (value.compareTo(BigDecimal.valueOf(properties.getDepositPerItem())) > 0) {
+                    throw new IllegalArgumentException(
+                            "Mức bồi thường hỏng không được vượt quá tiền cọc một cuốn ("
+                                    + properties.getDepositPerItem() + "đ)");
+                }
+                yield value;
+            }
+        };
+    }
+
+    private BigDecimal overdueFine(LocalDate dueDate, LocalDate endDate) {
+        if (dueDate == null || endDate == null || !endDate.isAfter(dueDate)) {
+            return BigDecimal.ZERO;
+        }
+        long days = ChronoUnit.DAYS.between(dueDate, endDate);
+        return BigDecimal.valueOf(days * properties.getLateFeePerDay());
+    }
+
+    /**
+     * Nếu mọi cuốn đã được xử lý (RETURNED/LOST) thì chốt tiền phạt + bồi thường vào cọc,
+     * hoàn phần còn lại và đánh dấu phiếu RETURNED.
+     */
+    private void finishIfAllProcessed(Borrow borrow) {
+        boolean stillBorrowing = borrow.getItems().stream()
+                .anyMatch(i -> i.getStatus() == BorrowItemStatus.BORROWING);
+        if (stillBorrowing) {
+            return;
+        }
+
+        BigDecimal totalCharge = borrow.getItems().stream()
+                .map(i -> safe(i.getFine()).add(safe(i.getCompensationAmount())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal deposit = safe(borrow.getDepositAmount());
+        BigDecimal deducted = totalCharge.min(deposit);
+        BigDecimal refund = deposit.subtract(deducted);
+
+        borrow.setDeductedAmount(deducted);
+        borrow.setRefundAmount(refund);
+        borrow.setRefundedAt(LocalDateTime.now());
+        borrow.setStatus(BorrowStatus.RETURNED);
+
+        if (deducted.signum() == 0) {
+            borrow.setDepositStatus(DepositStatus.REFUNDED);
+        } else if (refund.signum() > 0) {
+            borrow.setDepositStatus(DepositStatus.PARTIALLY_REFUNDED);
+        } else {
+            borrow.setDepositStatus(DepositStatus.FORFEITED);
+        }
+    }
+
+    private BigDecimal safe(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    // =====================================================================
+    // ĐỒNG BỘ QUÁ HẠN
+    // =====================================================================
+
+    /** Chuyển các phiếu đang mượn đã quá hạn sang OVERDUE (gọi 1 lần đầu request / scheduler). */
+    @Transactional
+    public int syncOverdue() {
+        return borrowRepository.markOverdue(LocalDate.now());
+    }
+
     // =====================================================================
     // DỮ LIỆU CHO FORM LẬP PHIẾU
     // =====================================================================
 
-    /** Độc giả còn hoạt động, sắp theo mã thẻ. */
+    /** Độc giả còn hoạt động (cả thẻ và tài khoản), sắp theo mã thẻ. */
     @Transactional(readOnly = true)
     public List<ReaderOption> findActiveReaders() {
         return readerRepository.findAll(Sort.by("readerCode")).stream()
                 .filter(Reader::isActive)
+                .filter(r -> r.getAccount() != null && r.getAccount().isActive())
                 .map(r -> new ReaderOption(r.getId(), r.getReaderCode(), r.getFullName()))
                 .toList();
     }
@@ -266,11 +497,12 @@ public class BorrowService {
                         available.getOrDefault(b.getId(), 0L)))
                 .toList();
     }
-        // =====================================================================
+
+    // =====================================================================
     // DỮ LIỆU CHO CÁC CHỨC NĂNG KHÁC (SÁCH, THỐNG KÊ)
     // =====================================================================
 
-    /** Số bản sao (tổng / còn trống) của nhiều đầu sách cùng lúc. Sách chưa có bản sao thì không có trong map. */
+    /** Số bản sao (tổng / còn trống) của nhiều đầu sách cùng lúc. */
     @Transactional(readOnly = true)
     public Map<Long, CopyStat> copyCountsOf(Collection<Long> bookIds) {
         if (bookIds == null || bookIds.isEmpty()) {
@@ -288,37 +520,34 @@ public class BorrowService {
     public BorrowStats getStats() {
         borrowRepository.markOverdue(LocalDate.now());
 
+        long pendingDeposit = borrowRepository.countByStatus(BorrowStatus.PENDING_DEPOSIT);
         long borrowing = borrowRepository.countByStatus(BorrowStatus.BORROWING);
         long overdue = borrowRepository.countByStatus(BorrowStatus.OVERDUE);
         long returned = borrowRepository.countByStatus(BorrowStatus.RETURNED);
 
         return new BorrowStats(
-                borrowRepository.count(),
+                borrowRepository.countByStatusNot(BorrowStatus.CANCELLED),
+                pendingDeposit,
                 borrowing,
                 overdue,
                 returned,
                 borrowing + overdue,
                 borrowItemRepository.countByStatus(BorrowItemStatus.BORROWING),
                 bookCopyRepository.countByStatus(CopyStatus.AVAILABLE),
+                bookCopyRepository.countByStatus(CopyStatus.RESERVED),
                 bookCopyRepository.countByStatus(CopyStatus.BORROWED));
     }
+
     // =====================================================================
-    // TRA CỨU PHIẾU MƯỢN  (FR21, FR23, FR24)
+    // TRA CỨU PHIẾU MƯỢN
     // =====================================================================
 
     /**
      * Danh sách phiếu mượn có phân trang, mới nhất trước.
-     *
-     * @param q        từ khóa theo mã hoặc tên độc giả (rỗng = tất cả)
-     * @param status   lọc theo trạng thái phiếu (null = tất cả)
-     * @param readerId chỉ lấy phiếu của độc giả này (null = tất cả); controller dùng khi vai trò là Độc giả
-     * @param page     số trang, bắt đầu từ 0
+     * Controller gọi syncOverdue() một lần trước khi tra cứu.
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public Page<BorrowRow> search(String q, BorrowStatus status, Long readerId, int page) {
-        // Đồng bộ trạng thái quá hạn trước khi đọc để lọc và hiển thị đúng
-        borrowRepository.markOverdue(LocalDate.now());
-
         String keyword = q == null ? "" : q.trim();
         if (page < 0) {
             page = 0;
@@ -352,11 +581,9 @@ public class BorrowService {
     }
 
     /** Chi tiết một phiếu mượn. */
-    @Transactional
+    @Transactional(readOnly = true)
     public BorrowDetail findDetail(Long id) {
-        borrowRepository.markOverdue(LocalDate.now());
-
-        Borrow borrow = borrowRepository.findById(id)
+        Borrow borrow = borrowRepository.findWithItemsById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiếu mượn"));
 
         Reader reader = readerRepository.findById(borrow.getReaderId()).orElse(null);
@@ -364,20 +591,31 @@ public class BorrowService {
                 .map(Account::getFullName)
                 .orElse("—");
 
+        Set<Long> copyIds = borrow.getItems().stream()
+                .map(BorrowItem::getCopyId)
+                .collect(Collectors.toSet());
+        Map<Long, BookCopy> copies = bookCopyRepository.findAllById(copyIds).stream()
+                .collect(Collectors.toMap(BookCopy::getId, Function.identity()));
+        Map<Long, String> titles = bookRepository.findAllById(
+                        copies.values().stream().map(BookCopy::getBookId).collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(Book::getId, Book::getTitle));
+
         List<BorrowItemRow> items = borrow.getItems().stream()
                 .map(item -> {
-                    BookCopy copy = bookCopyRepository.findById(item.getCopyId()).orElse(null);
-                    Long bookId = copy == null ? null : copy.getBookId();
-                    String title = bookId == null ? "—"
-                            : bookRepository.findById(bookId).map(Book::getTitle).orElse("—");
-
+                    BookCopy copy = copies.get(item.getCopyId());
+                    String title = copy == null ? "—"
+                            : titles.getOrDefault(copy.getBookId(), "—");
                     return new BorrowItemRow(
                             item.getId(),
-                            bookId,
+                            copy == null ? null : copy.getBookId(),
                             title,
                             copy == null ? "—" : copy.getBarcode(),
                             item.getReturnDate(),
-                            item.getStatus());
+                            item.getStatus(),
+                            item.getFine() == null ? BigDecimal.ZERO : item.getFine(),
+                            item.getCompensationAmount() == null
+                                    ? BigDecimal.ZERO : item.getCompensationAmount());
                 })
                 .toList();
 
@@ -390,6 +628,14 @@ public class BorrowService {
                 borrow.getBorrowDate(),
                 borrow.getDueDate(),
                 borrow.getStatus(),
+                safe(borrow.getDepositAmount()),
+                borrow.getDepositStatus(),
+                borrow.getPaidAt(),
+                borrow.getPaymentRef(),
+                safe(borrow.getDeductedAmount()),
+                safe(borrow.getRefundAmount()),
+                borrow.getRefundedAt(),
+                borrow.getCreatedAt(),
                 items);
     }
 
@@ -418,116 +664,97 @@ public class BorrowService {
                 b.getStatus(),
                 b.getItems().size(),
                 returned,
-                bookTitles);
+                bookTitles,
+                safe(b.getDepositAmount()),
+                b.getDepositStatus());
     }
- // =====================================================================
-    // LỊCH SỬ GIAO DỊCH & TÍNH TIỀN PHẠT QUÁ HẠN
+
+    // =====================================================================
+    // LỊCH SỬ GIAO DỊCH (LỌC + PHÂN TRANG Ở DB)
     // =====================================================================
 
-    /** Mức phạt quá hạn mặc định: 5.000đ / ngày / cuốn. */
-    public static final long LATE_FEE_PER_DAY = 5000L;
-
-    @Transactional
-    public List<BorrowHistoryRow> getTransactionHistory(String q, BorrowStatus statusFilter, Long readerId) {
+    /**
+     * Lịch sử giao dịch theo từng cuốn sách, lọc theo từ khóa / trạng thái / độc giả
+     * và phân trang trực tiếp trong database.
+     */
+    @Transactional(readOnly = true)
+    public Page<BorrowHistoryRow> getTransactionHistory(String q, BorrowStatus statusFilter,
+                                                        Long readerId, int page) {
         LocalDate today = LocalDate.now();
-        borrowRepository.markOverdue(today);
+        String keyword = q == null ? "" : q.trim().toLowerCase();
+        String status = statusFilter == null ? "" : statusFilter.name();
+        int safePage = Math.max(page, 0);
 
-        String keyword = (q == null) ? "" : q.trim().toLowerCase();
+        Page<BorrowHistoryProjection> rows = borrowItemRepository.searchHistory(
+                keyword, readerId, status, today,
+                PageRequest.of(safePage, HISTORY_PAGE_SIZE));
 
-        List<Borrow> borrows = borrowRepository.findAll(Sort.by(Sort.Direction.DESC, "id"));
-        if (readerId != null) {
-            borrows = borrows.stream()
-                    .filter(b -> readerId.equals(b.getReaderId()))
-                    .toList();
-        }
+        return rows.map(p -> toHistoryRow(p, today));
+    }
 
-        if (borrows.isEmpty()) {
-            return List.of();
-        }
+    private BorrowHistoryRow toHistoryRow(BorrowHistoryProjection p, LocalDate today) {
+        BorrowItemStatus itemStatus = BorrowItemStatus.valueOf(p.getItemStatus());
+        BorrowStatus borrowStatus = BorrowStatus.valueOf(p.getBorrowStatus());
 
-        Map<Long, Reader> readers = readerRepository
-                .findAllById(borrows.stream().map(Borrow::getReaderId).collect(Collectors.toSet()))
-                .stream()
-                .collect(Collectors.toMap(Reader::getId, Function.identity()));
-
-        Map<Long, BookCopy> copies = bookCopyRepository
-                .findAllById(borrows.stream()
-                        .flatMap(b -> b.getItems().stream())
-                        .map(BorrowItem::getCopyId)
-                        .collect(Collectors.toSet()))
-                .stream()
-                .collect(Collectors.toMap(BookCopy::getId, Function.identity()));
-
-        Map<Long, String> titles = bookRepository
-                .findAllById(copies.values().stream()
-                        .map(BookCopy::getBookId)
-                        .collect(Collectors.toSet()))
-                .stream()
-                .collect(Collectors.toMap(Book::getId, Book::getTitle));
-
-        List<BorrowHistoryRow> history = new ArrayList<>();
-
-        for (Borrow b : borrows) {
-            Reader reader = readers.get(b.getReaderId());
-            String rCode = reader == null ? "—" : reader.getReaderCode();
-            String rName = reader == null ? "—" : reader.getFullName();
-
-            for (BorrowItem item : b.getItems()) {
-                BookCopy copy = copies.get(item.getCopyId());
-                String barcode = copy == null ? "—" : copy.getBarcode();
-                String bookTitle = (copy == null) ? "—" : titles.getOrDefault(copy.getBookId(), "—");
-
-                LocalDate endDate = (item.getReturnDate() != null) ? item.getReturnDate() : today;
-                long overdueDays = (b.getDueDate() != null && endDate.isAfter(b.getDueDate()))
-                        ? ChronoUnit.DAYS.between(b.getDueDate(), endDate)
-                        : 0L;
-                long fineAmount = overdueDays * LATE_FEE_PER_DAY;
-
-                boolean isReturned = item.getStatus() == BorrowItemStatus.RETURNED;
-                boolean isOverdue = overdueDays > 0;
-
-                if (statusFilter != null) {
-                    if (statusFilter == BorrowStatus.RETURNED && !isReturned) continue;
-                    if (statusFilter == BorrowStatus.BORROWING && (isReturned || isOverdue)) continue;
-                    if (statusFilter == BorrowStatus.OVERDUE && !isOverdue) continue;
-                }
-
-                if (!keyword.isEmpty()) {
-                    String borrowCode = "#" + b.getId();
-                    boolean matched = borrowCode.toLowerCase().contains(keyword)
-                            || String.valueOf(b.getId()).contains(keyword)
-                            || rCode.toLowerCase().contains(keyword)
-                            || rName.toLowerCase().contains(keyword)
-                            || bookTitle.toLowerCase().contains(keyword)
-                            || barcode.toLowerCase().contains(keyword);
-                    if (!matched) continue;
-                }
-
-                String statusLabel;
-                if (isReturned) {
-                    statusLabel = isOverdue ? "Đã trả (trễ " + overdueDays + " ngày)" : "Đã trả";
-                } else {
-                    statusLabel = isOverdue ? "Quá hạn (" + overdueDays + " ngày)" : "Đang mượn";
-                }
-
-                history.add(new BorrowHistoryRow(
-                        b.getId(),
-                        item.getId(),
-                        rCode,
-                        rName,
-                        bookTitle,
-                        barcode,
-                        b.getBorrowDate(),
-                        b.getDueDate(),
-                        item.getReturnDate(),
-                        statusLabel,
-                        isOverdue,
-                        overdueDays,
-                        fineAmount
-                ));
+        long overdueDays = 0;
+        if (itemStatus != BorrowItemStatus.PENDING && itemStatus != BorrowItemStatus.CANCELLED) {
+            LocalDate endDate = p.getReturnDate() != null ? p.getReturnDate() : today;
+            if (p.getDueDate() != null && endDate.isAfter(p.getDueDate())) {
+                overdueDays = ChronoUnit.DAYS.between(p.getDueDate(), endDate);
             }
         }
+        boolean overdue = overdueDays > 0;
 
-        return history;
+        String statusLabel = switch (itemStatus) {
+            case PENDING -> "Chờ thanh toán cọc";
+            case BORROWING -> overdue
+                    ? "Quá hạn (" + overdueDays + " ngày)" : "Đang mượn";
+            case RETURNED -> overdue
+                    ? "Đã trả (trễ " + overdueDays + " ngày)" : "Đã trả";
+            case LOST -> overdue
+                    ? "Mất (quá hạn " + overdueDays + " ngày)" : "Mất";
+            case CANCELLED -> "Đã hủy";
+        };
+
+        long fineAmount;
+        if (itemStatus == BorrowItemStatus.RETURNED || itemStatus == BorrowItemStatus.LOST) {
+            fineAmount = p.getFine() == null ? 0L : p.getFine().longValue();
+        } else if (itemStatus == BorrowItemStatus.BORROWING) {
+            fineAmount = overdueDays * properties.getLateFeePerDay();
+        } else {
+            fineAmount = 0L;
+        }
+
+        return new BorrowHistoryRow(
+                p.getBorrowId(),
+                p.getItemId(),
+                p.getReaderCode(),
+                p.getReaderName(),
+                p.getBookTitle(),
+                p.getBarcode(),
+                p.getBorrowDate(),
+                p.getDueDate(),
+                p.getReturnDate(),
+                statusLabel,
+                itemStatus,
+                borrowStatus,
+                overdue,
+                overdueDays,
+                fineAmount,
+                p.getCompensationAmount() == null ? 0L : p.getCompensationAmount().longValue(),
+                p.getDepositAmount() == null ? 0L : p.getDepositAmount().longValue(),
+                p.getDepositStatus() == null ? DepositStatus.UNPAID
+                        : DepositStatus.valueOf(p.getDepositStatus()),
+                p.getDeductedAmount() == null ? 0L : p.getDeductedAmount().longValue(),
+                p.getRefundAmount() == null ? 0L : p.getRefundAmount().longValue());
+    }
+
+    // =====================================================================
+    // TIỆN ÍCH NỘI BỘ
+    // =====================================================================
+
+    private Borrow lockBorrow(Long borrowId) {
+        return borrowRepository.findByIdForUpdate(borrowId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiếu mượn"));
     }
 }

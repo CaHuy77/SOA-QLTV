@@ -219,6 +219,7 @@
 
       <!-- Thông báo sau khi thao tác -->
       <div class="alert alert-success" th:if="${success}" th:text="${success}"></div>
+      <div class="alert alert-warning" th:if="${warning}" th:text="${warning}"></div>
       <div class="alert alert-danger" th:if="${error}" th:text="${error}"></div>
 
 
@@ -333,28 +334,32 @@
 
         <div class="d-flex justify-content-between align-items-start mb-3">
           <div>
-            <h3 class="mb-0">Quản lý phiếu mượn</h3>
+            <h3 class="mb-0" th:text="${canManage} ? 'Quản lý phiếu mượn' : 'Phiếu mượn của tôi'"></h3>
             <div class="text-secondary small"
-                 th:text="${canManage} ? 'Lập phiếu mượn, ghi nhận trả sách và theo dõi sách quá hạn' : 'Các phiếu mượn của bạn'"></div>
+                 th:text="${canManage} ? 'Lập phiếu mượn, thu cọc, ghi nhận trả sách và theo dõi sách quá hạn' : 'Theo dõi phiếu mượn, thanh toán tiền cọc và lịch sử của bạn'"></div>
           </div>
           <button th:if="${canManage}" type="button" class="btn btn-primary"
                   data-bs-toggle="modal" data-bs-target="#borrowModal"
                   onclick="openBorrowAdd()">+ Lập phiếu mượn</button>
         </div>
 
+        <div class="alert alert-warning" th:if="${noReaderProfile}">
+          Tài khoản của bạn chưa có hồ sơ độc giả nên chưa có phiếu mượn nào. Vui lòng liên hệ thủ thư để được cập nhật hồ sơ.
+        </div>
+
         <!-- Tìm kiếm và lọc trạng thái -->
         <form th:action="@{/borrows}" method="get" class="row g-2 mb-3">
-        <input type="hidden" name="tab" th:value="${activeTab}">
-			  <div class="col-md-5" th:if="${canManage}">
+          <input type="hidden" name="tab" th:value="${activeTab}">
+          <div class="col-md-5">
             <input type="text" name="q" th:value="${q}" class="form-control"
-                   placeholder="Tìm theo mã hoặc tên độc giả...">
+                   placeholder="Tìm theo mã phiếu, độc giả, tên sách hoặc mã vạch...">
           </div>
           <div class="col-md-3">
             <select name="status" class="form-select" onchange="this.form.submit()">
               <option value="">Tất cả trạng thái</option>
-              <option value="BORROWING" th:selected="${status == 'BORROWING'}">Đang mượn</option>
-              <option value="OVERDUE" th:selected="${status == 'OVERDUE'}">Quá hạn</option>
-              <option value="RETURNED" th:selected="${status == 'RETURNED'}">Đã trả</option>
+              <option th:each="s : ${statuses}" th:value="${s.name()}"
+                      th:text="${s.label}"
+                      th:selected="${status == s.name()}"></option>
             </select>
           </div>
           <div class="col-auto">
@@ -386,7 +391,7 @@
             <thead>
               <tr>
                 <th>Mã phiếu</th><th>Độc giả</th><th>Sách mượn</th><th>Ngày mượn</th>
-                <th>Hạn trả</th><th>Đã trả</th><th>Trạng thái</th><th class="text-end">Thao tác</th>
+                <th>Hạn trả</th><th>Đã trả</th><th>Cọc</th><th>Trạng thái</th><th class="text-end">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -397,21 +402,43 @@
                   <small class="text-secondary" th:text="${b.readerCode}"></small>
                 </td>
                 <td th:text="${#strings.listJoin(b.bookTitles, ', ')}"></td>
-                <td th:text="${#temporals.format(b.borrowDate, 'dd/MM/yyyy')}"></td>
-                <td th:text="${#temporals.format(b.dueDate, 'dd/MM/yyyy')}"></td>
+                <td th:text="${b.borrowDate != null ? #temporals.format(b.borrowDate, 'dd/MM/yyyy') : '—'}"></td>
+                <td th:text="${b.dueDate != null ? #temporals.format(b.dueDate, 'dd/MM/yyyy') : '—'}"></td>
                 <td th:text="${b.returnedItems} + '/' + ${b.totalItems}"></td>
                 <td>
+                  <div th:text="${#numbers.formatInteger(b.depositAmount, 1, 'POINT')} + ' đ'"></div>
+                  <span class="badge text-bg-warning text-dark"
+                        th:if="${b.depositStatus.name() == 'UNPAID'}" th:text="${b.depositStatus.label}"></span>
+                  <span class="badge text-bg-info"
+                        th:if="${b.depositStatus.name() == 'PAID'}" th:text="${b.depositStatus.label}"></span>
+                  <span class="badge text-bg-success"
+                        th:if="${b.depositStatus.name() == 'REFUNDED' or b.depositStatus.name() == 'PARTIALLY_REFUNDED'}"
+                        th:text="${b.depositStatus.label}"></span>
+                  <span class="badge text-bg-secondary"
+                        th:if="${b.depositStatus.name() == 'FORFEITED'}" th:text="${b.depositStatus.label}"></span>
+                </td>
+                <td>
+                  <span class="badge text-bg-warning text-dark" th:if="${b.status.name() == 'PENDING_DEPOSIT'}">Chờ thanh toán cọc</span>
                   <span class="badge text-bg-primary" th:if="${b.status.name() == 'BORROWING'}">Đang mượn</span>
                   <span class="badge text-bg-danger" th:if="${b.status.name() == 'OVERDUE'}">Quá hạn</span>
                   <span class="badge text-bg-success" th:if="${b.status.name() == 'RETURNED'}">Đã trả</span>
+                  <span class="badge text-bg-secondary" th:if="${b.status.name() == 'CANCELLED'}">Đã hủy</span>
                 </td>
                 <td class="text-end text-nowrap">
                   <a class="btn btn-sm btn-outline-secondary"
-                     th:href="@{/borrows(viewId=${b.id}, q=${q}, status=${status}, page=${data.number})}">Xem</a>
+                     th:href="@{/borrows(viewId=${b.id}, tab=${activeTab}, q=${q}, status=${status}, page=${data.number})}">Xem</a>
+                  <form th:if="${!canManage and b.status.name() == 'PENDING_DEPOSIT' and b.depositStatus.name() == 'UNPAID'}"
+                        th:action="@{/borrows/{id}/pay(id=${b.id})}" method="post" class="d-inline">
+                    <input type="hidden" name="tab" th:value="${activeTab}">
+                    <input type="hidden" name="q" th:value="${q}">
+                    <input type="hidden" name="status" th:value="${status}">
+                    <input type="hidden" name="page" th:value="${data.number}">
+                    <button class="btn btn-sm btn-primary">Thanh toán</button>
+                  </form>
                 </td>
               </tr>
               <tr th:if="${data.empty}">
-                <td colspan="8" class="text-center text-secondary py-4">Không có phiếu mượn nào</td>
+                <td colspan="9" class="text-center text-secondary py-4">Không có phiếu mượn nào</td>
               </tr>
             </tbody>
           </table>
@@ -422,7 +449,7 @@
             <ul class="pagination pagination-sm mb-0" th:if="${data.totalPages > 1}">
               <li class="page-item" th:each="i : ${#numbers.sequence(0, data.totalPages - 1)}"
                   th:classappend="${i == data.number} ? 'active'">
-                <a class="page-link" th:href="@{/borrows(q=${q}, status=${status}, page=${i})}"
+                <a class="page-link" th:href="@{/borrows(tab=${activeTab}, q=${q}, status=${status}, page=${i})}"
                    th:text="${i + 1}"></a>
               </li>
             </ul>
@@ -441,14 +468,15 @@
 		        <th>Hạn trả</th>
 		        <th>Ngày trả</th>
 		        <th>Trạng thái</th>
-		        <th class="text-end">Tiền phạt</th>
+		        <th>Cọc</th>
+		        <th class="text-end">Phạt / bồi thường</th>
 		      </tr>
 		    </thead>
 		    <tbody>
 		      <tr th:each="item : ${historyItems}">
 		        <td>
 		          <a class="text-primary text-decoration-none fw-semibold"
-		             th:href="@{/borrows(tab='history', q=${q}, status=${status}, viewId=${item.borrowId()})}"
+		             th:href="@{/borrows(tab='history', q=${q}, status=${status}, page=${historyPage.number}, viewId=${item.borrowId()})}"
 		             th:text="'#' + ${item.borrowId()}"></a>
 		        </td>
 		        <td>
@@ -463,30 +491,78 @@
 		        <td th:text="${item.dueDate() != null ? #temporals.format(item.dueDate(), 'dd/MM/yyyy') : '—'}"></td>
 		        <td th:text="${item.returnDate() != null ? #temporals.format(item.returnDate(), 'dd/MM/yyyy') : 'Chưa trả'}"></td>
 		        <td>
-		          <span class="badge text-bg-danger" th:if="${item.overdue()}" th:text="${item.statusLabel()}"></span>
-		          <span class="badge text-bg-success" th:if="${!item.overdue() and item.returnDate() != null}" th:text="${item.statusLabel()}"></span>
-		          <span class="badge text-bg-primary" th:if="${!item.overdue() and item.returnDate() == null}" th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-danger"
+		                th:if="${item.itemStatus().name() == 'BORROWING' and item.overdue()}"
+		                th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-primary"
+		                th:if="${item.itemStatus().name() == 'BORROWING' and !item.overdue()}"
+		                th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-warning text-dark"
+		                th:if="${item.itemStatus().name() == 'RETURNED' and item.overdue()}"
+		                th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-success"
+		                th:if="${item.itemStatus().name() == 'RETURNED' and !item.overdue()}"
+		                th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-warning text-dark"
+		                th:if="${item.itemStatus().name() == 'PENDING'}"
+		                th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-dark"
+		                th:if="${item.itemStatus().name() == 'LOST'}"
+		                th:text="${item.statusLabel()}"></span>
+		          <span class="badge text-bg-secondary"
+		                th:if="${item.itemStatus().name() == 'CANCELLED'}"
+		                th:text="${item.statusLabel()}"></span>
+		        </td>
+		        <td>
+		          <div th:text="${#numbers.formatInteger(item.depositAmount(), 1, 'POINT')} + ' đ'"></div>
+		          <span class="badge text-bg-warning text-dark"
+		                th:if="${item.depositStatus().name() == 'UNPAID'}"
+		                th:text="${item.depositStatus().getLabel()}"></span>
+		          <span class="badge text-bg-info"
+		                th:if="${item.depositStatus().name() == 'PAID'}"
+		                th:text="${item.depositStatus().getLabel()}"></span>
+		          <span class="badge text-bg-success"
+		                th:if="${item.depositStatus().name() == 'REFUNDED' or item.depositStatus().name() == 'PARTIALLY_REFUNDED'}"
+		                th:text="${item.depositStatus().getLabel()}"></span>
+		          <span class="badge text-bg-secondary"
+		                th:if="${item.depositStatus().name() == 'FORFEITED'}"
+		                th:text="${item.depositStatus().getLabel()}"></span>
+		          <small class="d-block text-secondary"
+		                 th:if="${item.deductedAmount() > 0 or item.refundAmount() > 0}"
+		                 th:text="'Trừ ' + ${#numbers.formatInteger(item.deductedAmount(), 1, 'POINT')} + ' đ • Hoàn ' + ${#numbers.formatInteger(item.refundAmount(), 1, 'POINT')} + ' đ'"></small>
 		        </td>
 		        <td class="text-end fw-semibold"
-		            th:classappend="${item.fineAmount() > 0} ? 'text-danger' : 'text-secondary'"
-		            th:text="${item.fineAmount() > 0 ? #numbers.formatInteger(item.fineAmount(), 1, 'POINT') + ' đ' : '0 đ'}">
+		            th:classappend="${item.totalCharge() > 0} ? 'text-danger' : 'text-secondary'">
+		          <span th:text="${item.totalCharge() > 0 ? #numbers.formatInteger(item.totalCharge(), 1, 'POINT') + ' đ' : '0 đ'}"></span>
+		          <small class="d-block text-secondary"
+		                 th:if="${item.compensationAmount() > 0}"
+		                 th:text="'Phạt ' + ${#numbers.formatInteger(item.fineAmount(), 1, 'POINT')} + ' đ • Bồi thường ' + ${#numbers.formatInteger(item.compensationAmount(), 1, 'POINT')} + ' đ'"></small>
 		        </td>
 		      </tr>
 		      <tr th:if="${#lists.isEmpty(historyItems)}">
-		        <td colspan="8" class="text-center text-secondary py-4">Không có lịch sử giao dịch phù hợp</td>
+		        <td colspan="9" class="text-center text-secondary py-4">Không có lịch sử giao dịch phù hợp</td>
 		      </tr>
 		    </tbody>
 		  </table>
 
 		  <div class="d-flex justify-content-between align-items-center p-3 border-top border-secondary-subtle">
-		    <small class="text-secondary">Hiển thị <b th:text="${#lists.size(historyItems)}"></b> lượt giao dịch</small>
+		    <small class="text-secondary">Hiển thị <b th:text="${historyPage.numberOfElements}"></b> trên
+		      <b th:text="${historyPage.totalElements}"></b> lượt giao dịch</small>
+		    <ul class="pagination pagination-sm mb-0" th:if="${historyPage.totalPages > 1}">
+		      <li class="page-item" th:each="i : ${#numbers.sequence(0, historyPage.totalPages - 1)}"
+		          th:classappend="${i == historyPage.number} ? 'active'">
+		        <a class="page-link"
+		           th:href="@{/borrows(tab='history', q=${q}, status=${status}, page=${i})}"
+		           th:text="${i + 1}"></a>
+		      </li>
+		    </ul>
 		  </div>
 		</div>
 		
-        <!-- Modal chi tiết phiếu + ghi nhận trả sách (chỉ có khi URL có viewId) -->
+        <!-- Modal chi tiết phiếu + thanh toán cọc + ghi nhận trả sách (chỉ có khi URL có viewId) -->
         <div class="modal fade" id="borrowDetailModal" tabindex="-1"
              th:if="${detail != null}" data-autoshow="true">
-          <div class="modal-dialog modal-lg">
+          <div class="modal-dialog modal-xl">
             <div class="modal-content">
               <div class="modal-header">
                 <h5 class="modal-title" th:text="'Phiếu mượn #' + ${detail.id}"></h5>
@@ -502,54 +578,157 @@
                     <div class="text-secondary small">Thủ thư lập phiếu</div>
                     <div th:text="${detail.librarianName}"></div>
                   </div>
-                  <div class="col-md-4">
+                  <div class="col-md-3 mb-2">
                     <div class="text-secondary small">Ngày mượn</div>
-                    <div th:text="${#temporals.format(detail.borrowDate, 'dd/MM/yyyy')}"></div>
+                    <div th:text="${detail.borrowDate != null ? #temporals.format(detail.borrowDate, 'dd/MM/yyyy') : '—'}"></div>
                   </div>
-                  <div class="col-md-4">
+                  <div class="col-md-3 mb-2">
                     <div class="text-secondary small">Hạn trả</div>
-                    <div th:text="${#temporals.format(detail.dueDate, 'dd/MM/yyyy')}"></div>
+                    <div th:text="${detail.dueDate != null ? #temporals.format(detail.dueDate, 'dd/MM/yyyy') : '—'}"></div>
                   </div>
-                  <div class="col-md-4">
-                    <div class="text-secondary small">Trạng thái</div>
+                  <div class="col-md-3 mb-2">
+                    <div class="text-secondary small">Trạng thái phiếu</div>
+                    <span class="badge text-bg-warning text-dark" th:if="${detail.status.name() == 'PENDING_DEPOSIT'}">Chờ thanh toán cọc</span>
                     <span class="badge text-bg-primary" th:if="${detail.status.name() == 'BORROWING'}">Đang mượn</span>
                     <span class="badge text-bg-danger" th:if="${detail.status.name() == 'OVERDUE'}">Quá hạn</span>
                     <span class="badge text-bg-success" th:if="${detail.status.name() == 'RETURNED'}">Đã trả</span>
+                    <span class="badge text-bg-secondary" th:if="${detail.status.name() == 'CANCELLED'}">Đã hủy</span>
+                  </div>
+                  <div class="col-md-3 mb-2">
+                    <div class="text-secondary small">Tạo lúc</div>
+                    <div th:text="${detail.createdAt != null ? #temporals.format(detail.createdAt, 'dd/MM/yyyy HH:mm') : '—'}"></div>
                   </div>
                 </div>
 
-                <table class="table align-middle mb-0">
-                  <thead>
-                    <tr>
-                      <th>Sách</th><th>Mã vạch</th><th>Ngày trả</th><th>Trạng thái</th>
-                      <th class="text-end" th:if="${canManage}">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr th:each="i : ${detail.items}">
-                      <td th:text="${i.bookTitle}"></td>
-                      <td th:text="${i.barcode}"></td>
-                      <td th:text="${i.returnDate != null} ? ${#temporals.format(i.returnDate, 'dd/MM/yyyy')} : '—'"></td>
-                      <td>
-                        <span class="badge text-bg-primary" th:if="${i.status.name() == 'BORROWING'}">Đang mượn</span>
-                        <span class="badge text-bg-success" th:if="${i.status.name() == 'RETURNED'}">Đã trả</span>
-                        <span class="badge text-bg-secondary" th:if="${i.status.name() == 'LOST'}">Mất</span>
-                      </td>
-                      <td class="text-end" th:if="${canManage}">
-                        <form th:if="${i.status.name() == 'BORROWING'}"
-                              th:action="@{/borrows/{id}/items/{itemId}/return(id=${detail.id}, itemId=${i.itemId})}"
-                              method="post" class="d-inline">
-                          <button class="btn btn-sm btn-outline-success">Trả cuốn này</button>
-                        </form>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div class="border rounded p-3 mb-3">
+                  <div class="row">
+                    <div class="col-md-3 mb-2">
+                      <div class="text-secondary small">Tiền cọc</div>
+                      <div class="fw-semibold" th:text="${#numbers.formatInteger(detail.depositAmount, 1, 'POINT')} + ' đ'"></div>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                      <div class="text-secondary small">Trạng thái cọc</div>
+                      <span class="badge text-bg-warning text-dark" th:if="${detail.depositStatus.name() == 'UNPAID'}" th:text="${detail.depositStatus.label}"></span>
+                      <span class="badge text-bg-info" th:if="${detail.depositStatus.name() == 'PAID'}" th:text="${detail.depositStatus.label}"></span>
+                      <span class="badge text-bg-success" th:if="${detail.depositStatus.name() == 'REFUNDED' or detail.depositStatus.name() == 'PARTIALLY_REFUNDED'}" th:text="${detail.depositStatus.label}"></span>
+                      <span class="badge text-bg-secondary" th:if="${detail.depositStatus.name() == 'FORFEITED'}" th:text="${detail.depositStatus.label}"></span>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                      <div class="text-secondary small">Đã thanh toán lúc</div>
+                      <div th:text="${detail.paidAt != null ? #temporals.format(detail.paidAt, 'dd/MM/yyyy HH:mm') : '—'}"></div>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                      <div class="text-secondary small">Mã giao dịch</div>
+                      <div th:text="${detail.paymentRef != null ? detail.paymentRef : '—'}"></div>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                      <div class="text-secondary small">Đã khấu trừ</div>
+                      <div th:text="${#numbers.formatInteger(detail.deductedAmount, 1, 'POINT')} + ' đ'"></div>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                      <div class="text-secondary small">Đã hoàn cọc</div>
+                      <div th:text="${#numbers.formatInteger(detail.refundAmount, 1, 'POINT')} + ' đ'"></div>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                      <div class="text-secondary small">Quyết toán lúc</div>
+                      <div th:text="${detail.refundedAt != null ? #temporals.format(detail.refundedAt, 'dd/MM/yyyy HH:mm') : '—'}"></div>
+                    </div>
+                    <div class="col-md-3 mb-2" th:if="${detail.status.name() == 'PENDING_DEPOSIT'}">
+                      <div class="text-secondary small">Lưu ý</div>
+                      <div class="small text-warning-emphasis">Sau khi thanh toán cọc thành công, phiếu mới chuyển sang Đang mượn.</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="table-responsive">
+                  <table class="table align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>Sách</th><th>Mã vạch</th><th>Ngày trả</th><th>Trạng thái</th>
+                        <th class="text-end">Phạt / bồi thường</th>
+                        <th class="text-end" th:if="${canManage}">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr th:each="i : ${detail.items}">
+                        <td th:text="${i.bookTitle}"></td>
+                        <td th:text="${i.barcode}"></td>
+                        <td th:text="${i.returnDate != null ? #temporals.format(i.returnDate, 'dd/MM/yyyy') : '—'}"></td>
+                        <td>
+                          <span class="badge text-bg-warning text-dark" th:if="${i.status.name() == 'PENDING'}">Chờ thanh toán cọc</span>
+                          <span class="badge text-bg-primary" th:if="${i.status.name() == 'BORROWING'}">Đang mượn</span>
+                          <span class="badge text-bg-success" th:if="${i.status.name() == 'RETURNED'}">Đã trả</span>
+                          <span class="badge text-bg-dark" th:if="${i.status.name() == 'LOST'}">Mất</span>
+                          <span class="badge text-bg-secondary" th:if="${i.status.name() == 'CANCELLED'}">Đã hủy</span>
+                        </td>
+                        <td class="text-end">
+                          <span th:text="${#numbers.formatInteger(i.fine + i.compensationAmount, 1, 'POINT')} + ' đ'"></span>
+                          <small class="d-block text-secondary" th:if="${i.compensationAmount > 0}"
+                                 th:text="'Bồi thường ' + ${#numbers.formatInteger(i.compensationAmount, 1, 'POINT')} + ' đ'"></small>
+                        </td>
+                        <td class="text-end" th:if="${canManage}">
+                          <form th:if="${i.status.name() == 'BORROWING'}"
+                                th:action="@{/borrows/{id}/items/{itemId}/return(id=${detail.id}, itemId=${i.itemId})}"
+                                method="post" class="d-flex justify-content-end gap-1 flex-wrap">
+                            <input type="hidden" name="tab" th:value="${activeTab}">
+                            <input type="hidden" name="q" th:value="${q}">
+                            <input type="hidden" name="status" th:value="${status}">
+                            <input type="hidden" name="page" th:value="${page}">
+                            <select name="condition" class="form-select form-select-sm" style="width: auto;">
+                              <option value="NORMAL">Bình thường</option>
+                              <option value="DAMAGED">Hỏng</option>
+                              <option value="LOST" th:text="'Mất (trừ ' + ${#numbers.formatInteger(depositPerItem, 1, 'POINT')} + ' đ)'"></option>
+                            </select>
+                            <input type="number" name="compensation" class="form-control form-control-sm"
+                                   style="width: 130px;" min="0" th:max="${depositPerItem}" step="1000"
+                                   placeholder="Bồi thường hỏng">
+                            <button class="btn btn-sm btn-outline-success">Trả cuốn này</button>
+                          </form>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </div>
               <div class="modal-footer">
-                <form th:if="${canManage and detail.status.name() != 'RETURNED'}"
+                <th:block th:if="${!canManage and detail.status.name() == 'PENDING_DEPOSIT' and detail.depositStatus.name() == 'UNPAID'}">
+                  <form th:action="@{/borrows/{id}/pay(id=${detail.id})}" method="post">
+                    <input type="hidden" name="tab" th:value="${activeTab}">
+                    <input type="hidden" name="q" th:value="${q}">
+                    <input type="hidden" name="status" th:value="${status}">
+                    <input type="hidden" name="page" th:value="${page}">
+                    <button class="btn btn-primary">Thanh toán</button>
+                  </form>
+                  <form th:if="${mockPaymentEnabled}"
+                        th:action="@{/api/payments/mock-confirm/{id}(id=${detail.id})}" method="post"
+                        onsubmit="return confirm('Giả lập thanh toán cọc thành công cho phiếu này?')">
+                    <button class="btn btn-outline-primary">Thanh toán thử (mock)</button>
+                  </form>
+                  <form th:action="@{/borrows/{id}/cancel(id=${detail.id})}" method="post"
+                        onsubmit="return confirm('Hủy phiếu mượn này và giải phóng bản sao đang giữ chỗ?')">
+                    <input type="hidden" name="tab" th:value="${activeTab}">
+                    <input type="hidden" name="q" th:value="${q}">
+                    <input type="hidden" name="status" th:value="${status}">
+                    <input type="hidden" name="page" th:value="${page}">
+                    <button class="btn btn-outline-danger">Hủy phiếu</button>
+                  </form>
+                </th:block>
+                <form th:if="${canManage and detail.status.name() == 'PENDING_DEPOSIT'}"
+                      th:action="@{/borrows/{id}/cancel(id=${detail.id})}" method="post"
+                      onsubmit="return confirm('Hủy phiếu mượn này và giải phóng bản sao đang giữ chỗ?')">
+                  <input type="hidden" name="tab" th:value="${activeTab}">
+                  <input type="hidden" name="q" th:value="${q}">
+                  <input type="hidden" name="status" th:value="${status}">
+                  <input type="hidden" name="page" th:value="${page}">
+                  <button class="btn btn-outline-danger">Hủy phiếu</button>
+                </form>
+                <form th:if="${canManage and (detail.status.name() == 'BORROWING' or detail.status.name() == 'OVERDUE')}"
                       th:action="@{/borrows/{id}/return(id=${detail.id})}" method="post"
-                      onsubmit="return confirm('Ghi nhận trả tất cả sách còn lại của phiếu này?')">
+                      onsubmit="return confirm('Ghi nhận trả tất cả sách còn lại của phiếu này ở tình trạng bình thường?')">
+                  <input type="hidden" name="tab" th:value="${activeTab}">
+                  <input type="hidden" name="q" th:value="${q}">
+                  <input type="hidden" name="status" th:value="${status}">
+                  <input type="hidden" name="page" th:value="${page}">
                   <button class="btn btn-success">Trả tất cả</button>
                 </form>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
@@ -607,13 +786,15 @@
                   </div>
                 </div>
                 <div class="form-text">
-                  Hạn trả là <span th:text="${loanDays}"></span> ngày kể từ hôm nay.
-                  Hệ thống tự gán một bản sao còn trống cho mỗi cuốn.
+                  Hạn trả là <span th:text="${loanDays}"></span> ngày kể từ ngày thanh toán cọc thành công.
+                  Hệ thống tự gán một bản sao còn trống cho mỗi cuốn và giữ chỗ cho đến khi độc giả thanh toán.<br>
+                  Tiền cọc: <b th:text="${#numbers.formatInteger(depositPerItem, 1, 'POINT')} + ' đ/cuốn'"></b>.
+                  Phiếu sẽ ở trạng thái <b>Chờ thanh toán cọc</b> cho đến khi độc giả thanh toán xong.
                 </div>
               </div>
               <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy bỏ</button>
-                <button type="submit" class="btn btn-primary">Lập phiếu</button>
+                <button type="submit" class="btn btn-primary">Lập phiếu &amp; giữ sách</button>
               </div>
             </form>
           </div>
@@ -799,7 +980,7 @@
                           th:data-birth="${r.birthDate}" th:data-active="${r.active}"
                           th:data-password="${r.account.password}">Sửa</button>
                            <a class="btn btn-sm btn-outline-info"
-                     th:href="@{/borrows(q=${r.readerCode})}">Lịch sử mượn</a>
+                     th:href="@{/borrows(tab='history', q=${r.readerCode})}">Lịch sử mượn</a>
 
                   <form th:action="@{/readers/{id}/delete(id=${r.id})}" method="post" class="d-inline"
                         onsubmit="return confirm('Xóa độc giả này? Tài khoản đăng nhập của độc giả cũng bị xóa.')">
@@ -1033,6 +1214,12 @@
 				              Sửa
 				          </a>
 
+				          <!-- Nút Bản sao -->
+				          <a th:href="@{/books(copiesOf=${b.id}, q=${q}, categoryId=${categoryId}, publishYear=${publishYear}, page=${data.number})}"
+				             class="btn btn-sm btn-outline-primary">
+				              Bản sao
+				          </a>
+
 				          <!-- Nút Xóa -->
 				          <form th:action="@{/books/{id}/delete(id=${b.id})}"
 				                method="post"
@@ -1045,19 +1232,18 @@
 
 				      </th:block>
 
-				      <!-- Độc giả -->
-				      <button th:if="${roleCode == 2}"
-				              type="button"
-				              class="btn btn-sm btn-outline-primary"
-				              onclick="alert('Chức năng gửi yêu cầu mượn sách sẽ được tích hợp sau.')">
-				          Mượn sách
-				      </button>
+				      <!-- Độc giả: xem phiếu mượn của mình -->
+				      <a th:if="${roleCode == 2}"
+				         th:href="@{/borrows}"
+				         class="btn btn-sm btn-outline-primary">
+				          Phiếu mượn của tôi
+				      </a>
 
 				  </td>
 	            </tr>
 
 	            <tr th:if="${data.empty}">
-	              <td colspan="8"
+	              <td colspan="9"
 	                  class="text-center text-secondary py-4">
 	                Không có sách phù hợp
 	              </td>
@@ -1182,6 +1368,25 @@
 	                       max="2100"
 	                       placeholder="Ví dụ: 2024"
 	                       required>
+	              </div>
+	            </div>
+
+	            <div class="row">
+	              <div class="col-md-4 mb-3">
+	                <label class="form-label">Số lượng bản sao</label>
+	                <input type="number"
+	                       name="copyCount"
+	                       id="copyCount"
+	                       class="form-control"
+	                       min="1"
+	                       max="100"
+	                       value="1"
+	                       required>
+	              </div>
+	              <div class="col-md-8 mb-3 d-flex align-items-end">
+	                <div class="small text-secondary">
+	                  Mỗi bản sao có mã vạch riêng và có thể cho mượn ngay sau khi lưu sách.
+	                </div>
 	              </div>
 	            </div>
 
@@ -1326,6 +1531,93 @@
 		       th:if="${editingBook != null}">
 		  </div>
 
+		  <!-- Modal quản lý bản sao của một đầu sách -->
+		  <div class="modal fade" id="copiesModal" tabindex="-1"
+		       th:if="${copyBook != null}" data-autoshow="true">
+		    <div class="modal-dialog modal-lg">
+		      <div class="modal-content">
+		        <div class="modal-header">
+		          <h5 class="modal-title" th:text="'Bản sao - ' + ${copyBook.title}"></h5>
+		          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+		        </div>
+		        <div class="modal-body">
+		          <div class="alert alert-danger" th:if="${error}" th:text="${error}"></div>
+		          <div class="alert alert-success" th:if="${success}" th:text="${success}"></div>
+
+		          <div class="table-responsive">
+		            <table class="table table-hover align-middle mb-3">
+		              <thead>
+		                <tr>
+		                  <th>Mã vạch</th>
+		                  <th>Trạng thái</th>
+		                  <th>Cập nhật trạng thái</th>
+		                  <th class="text-end">Xóa</th>
+		                </tr>
+		              </thead>
+		              <tbody>
+		                <tr th:each="c : ${bookCopies}">
+		                  <td class="fw-semibold" th:text="${c.barcode}"></td>
+		                  <td>
+		                    <span class="badge text-bg-success" th:if="${c.status.name() == 'AVAILABLE'}">Còn trong kho</span>
+		                    <span class="badge text-bg-info" th:if="${c.status.name() == 'RESERVED'}">Đang giữ chỗ</span>
+		                    <span class="badge text-bg-primary" th:if="${c.status.name() == 'BORROWED'}">Đang mượn</span>
+		                    <span class="badge text-bg-dark" th:if="${c.status.name() == 'LOST'}">Mất</span>
+		                    <span class="badge text-bg-warning text-dark" th:if="${c.status.name() == 'DAMAGED'}">Hỏng</span>
+		                  </td>
+		                  <td>
+		                    <form th:if="${c.status.name() != 'BORROWED' and c.status.name() != 'RESERVED'}"
+		                          th:action="@{/books/{id}/copies/{copyId}/status(id=${copyBook.id}, copyId=${c.id})}"
+		                          method="post" class="d-flex gap-1">
+		                      <input type="hidden" name="q" th:value="${q}">
+		                      <input type="hidden" name="categoryId" th:value="${categoryId}">
+		                      <input type="hidden" name="publishYear" th:value="${publishYear}">
+		                      <input type="hidden" name="page" th:value="${data.number}">
+		                      <select name="status" class="form-select form-select-sm" style="width: auto;">
+		                        <option value="AVAILABLE" th:selected="${c.status.name() == 'AVAILABLE'}">Còn trong kho</option>
+		                        <option value="DAMAGED" th:selected="${c.status.name() == 'DAMAGED'}">Hỏng</option>
+		                        <option value="LOST" th:selected="${c.status.name() == 'LOST'}">Mất</option>
+		                      </select>
+		                      <button class="btn btn-sm btn-outline-primary">Cập nhật</button>
+		                    </form>
+		                    <span class="small text-secondary"
+		                          th:if="${c.status.name() == 'BORROWED' or c.status.name() == 'RESERVED'}">
+		                      Không thể đổi khi đang mượn / giữ chỗ
+		                    </span>
+		                  </td>
+		                  <td class="text-end">
+		                    <form th:if="${c.status.name() != 'BORROWED' and c.status.name() != 'RESERVED'}"
+		                          th:action="@{/books/{id}/copies/{copyId}/delete(id=${copyBook.id}, copyId=${c.id})}"
+		                          method="post" class="d-inline"
+		                          onsubmit="return confirm('Xóa bản sao này?')">
+		                      <input type="hidden" name="q" th:value="${q}">
+		                      <input type="hidden" name="categoryId" th:value="${categoryId}">
+		                      <input type="hidden" name="publishYear" th:value="${publishYear}">
+		                      <input type="hidden" name="page" th:value="${data.number}">
+		                      <button class="btn btn-sm btn-outline-danger">Xóa</button>
+		                    </form>
+		                  </td>
+		                </tr>
+		                <tr th:if="${#lists.isEmpty(bookCopies)}">
+		                  <td colspan="4" class="text-center text-secondary py-3">Đầu sách này chưa có bản sao nào</td>
+		                </tr>
+		              </tbody>
+		            </table>
+		          </div>
+		        </div>
+		        <div class="modal-footer">
+		          <form th:action="@{/books/{id}/copies/add(id=${copyBook.id})}" method="post" class="me-auto">
+		            <input type="hidden" name="q" th:value="${q}">
+		            <input type="hidden" name="categoryId" th:value="${categoryId}">
+		            <input type="hidden" name="publishYear" th:value="${publishYear}">
+		            <input type="hidden" name="page" th:value="${data.number}">
+		            <button class="btn btn-primary">+ Thêm bản sao</button>
+		          </form>
+		          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+		        </div>
+		      </div>
+		    </div>
+		  </div>
+
 	  </section>
 
     </div><!-- /.page -->
@@ -1425,6 +1717,16 @@
       detail.addEventListener('hidden.bs.modal', () => {
         const url = new URL(window.location.href);
         url.searchParams.delete('viewId');
+        history.replaceState(null, '', url);
+      });
+    }
+
+    // Đóng modal bản sao thì bỏ copiesOf khỏi URL để F5 không mở lại
+    const copies = el('copiesModal');
+    if (copies) {
+      copies.addEventListener('hidden.bs.modal', () => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('copiesOf');
         history.replaceState(null, '', url);
       });
     }

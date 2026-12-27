@@ -13,15 +13,25 @@ import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import qltv.borrow.repository.BookCopyRepository;
+import qltv.borrow.service.BookCopyService;
+
 @Service
 public class BookService {
 
     private final BookRepository bookRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final BookCopyRepository bookCopyRepository;
+    private final BookCopyService bookCopyService;
 
-    public BookService(BookRepository bookRepository, JdbcTemplate jdbcTemplate) {
+    public BookService(BookRepository bookRepository,
+                       JdbcTemplate jdbcTemplate,
+                       BookCopyRepository bookCopyRepository,
+                       BookCopyService bookCopyService) {
         this.bookRepository = bookRepository;
         this.jdbcTemplate = jdbcTemplate;
+        this.bookCopyRepository = bookCopyRepository;
+        this.bookCopyService = bookCopyService;
     }
 
     public Page<Book> search(String q, Long categoryId,
@@ -47,7 +57,7 @@ public class BookService {
     }
 
     @Transactional
-    public void save(Book book, String authorName, String publisherName) {
+    public void save(Book book, String authorName, String publisherName, Integer copyCount) {
 
         if (book.getTitle() == null || book.getTitle().isBlank()) {
             throw new IllegalArgumentException("Tên sách không được để trống");
@@ -69,11 +79,19 @@ public class BookService {
             throw new IllegalArgumentException("Năm xuất bản không hợp lệ");
         }
 
-        if (book.getId() != null) {
+        boolean isNew = book.getId() == null;
+        int quantity = copyCount == null ? 1 : copyCount;
+        if (isNew) {
+            if (quantity < 1) {
+                throw new IllegalArgumentException("Số lượng bản sao phải từ 1 trở lên");
+            }
+            if (quantity > 100) {
+                throw new IllegalArgumentException("Số lượng bản sao tối đa 100 cuốn mỗi lần");
+            }
+            book.setIsbn(generateIsbn());
+        } else {
             Book existingBook = findById(book.getId());
             book.setIsbn(existingBook.getIsbn());
-        } else {
-            book.setIsbn(generateIsbn());
         }
 
         Long authorId = findOrCreate("authors", authorName);
@@ -83,7 +101,12 @@ public class BookService {
         book.setPublisherId(publisherId);
         book.setTitle(book.getTitle().trim());
 
-        bookRepository.save(book);
+        Book saved = bookRepository.save(book);
+
+        // Sách mới được tạo kèm bản sao vật lý để có thể cho mượn ngay
+        if (isNew) {
+            bookCopyService.createCopies(saved.getId(), quantity);
+        }
     }
 
     private Long findOrCreate(String table, String name) {
@@ -128,6 +151,10 @@ public class BookService {
     @Transactional
     public void delete(Long id) {
         Book book = findById(id);
+        if (bookCopyRepository.countByBookId(id) > 0) {
+            throw new IllegalArgumentException(
+                    "Không thể xóa sách vì vẫn còn bản sao trong thư viện. Hãy xóa bản sao trước.");
+        }
         bookRepository.delete(book);
     }
 }

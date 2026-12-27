@@ -18,7 +18,13 @@ public interface BookCopyRepository extends JpaRepository<BookCopy, Long> {
 
     Optional<BookCopy> findByBarcode(String barcode);
 
+    boolean existsByBarcode(String barcode);
+
     List<BookCopy> findByBookId(Long bookId);
+
+    List<BookCopy> findByBookIdOrderByIdAsc(Long bookId);
+
+    long countByBookId(Long bookId);
 
     /** Số bản sao của một đầu sách theo trạng thái (vd: AVAILABLE = còn cho mượn). */
     long countByBookIdAndStatus(Long bookId, CopyStatus status);

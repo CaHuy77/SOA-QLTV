@@ -1,6 +1,7 @@
 // backend/java/qltv/borrow/dto/BorrowItemRow.java
 package qltv.borrow.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import qltv.borrow.enums.BorrowItemStatus;
@@ -12,6 +13,8 @@ public record BorrowItemRow(
         String bookTitle,
         String barcode,
         LocalDate returnDate,
-        BorrowItemStatus status
+        BorrowItemStatus status,
+        BigDecimal fine,
+        BigDecimal compensationAmount
 ) {
 }

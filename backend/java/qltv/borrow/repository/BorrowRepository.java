@@ -2,6 +2,7 @@
 package qltv.borrow.repository;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -24,7 +25,7 @@ public interface BorrowRepository extends JpaRepository<Borrow, Long> {
     @Query("select b from Borrow b left join fetch b.items where b.id = :id")
     Optional<Borrow> findWithItemsById(@Param("id") Long id);
 
-    /** Lấy phiếu và KHÓA dòng (SELECT ... FOR UPDATE) khi ghi nhận trả sách. */
+    /** Lấy phiếu và KHÓA dòng (SELECT ... FOR UPDATE) khi ghi nhận trả sách / thanh toán / hủy. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Borrow b where b.id = :id")
     Optional<Borrow> findByIdForUpdate(@Param("id") Long id);
@@ -40,7 +41,7 @@ public interface BorrowRepository extends JpaRepository<Borrow, Long> {
     int markOverdue(@Param("today") LocalDate today);
 
     /**
-     * Tìm phiếu theo mã/tên độc giả, lọc theo độc giả và trạng thái (FR21, FR23).
+     * Tìm phiếu theo mã phiếu / mã hoặc tên độc giả / tên sách / mã vạch, lọc theo độc giả và trạng thái.
      * Mới nhất xếp trước.
      */
     @Query(value = """
@@ -49,8 +50,17 @@ public interface BorrowRepository extends JpaRepository<Borrow, Long> {
               and (:readerId is null or b.readerId = :readerId)
               and (:status is null or b.status = :status)
               and (:q = ''
+                   or str(b.id) like concat('%', :q, '%')
                    or lower(r.readerCode) like lower(concat('%', :q, '%'))
-                   or lower(r.fullName) like lower(concat('%', :q, '%')))
+                   or lower(r.fullName) like lower(concat('%', :q, '%'))
+                   or exists (
+                       select 1 from BorrowItem i, BookCopy c, Book bk
+                       where i.borrow = b
+                         and c.id = i.copyId
+                         and bk.id = c.bookId
+                         and (lower(bk.title) like lower(concat('%', :q, '%'))
+                              or lower(c.barcode) like lower(concat('%', :q, '%')))
+                   ))
             order by b.id desc
             """,
             countQuery = """
@@ -59,8 +69,17 @@ public interface BorrowRepository extends JpaRepository<Borrow, Long> {
               and (:readerId is null or b.readerId = :readerId)
               and (:status is null or b.status = :status)
               and (:q = ''
+                   or str(b.id) like concat('%', :q, '%')
                    or lower(r.readerCode) like lower(concat('%', :q, '%'))
-                   or lower(r.fullName) like lower(concat('%', :q, '%')))
+                   or lower(r.fullName) like lower(concat('%', :q, '%'))
+                   or exists (
+                       select 1 from BorrowItem i, BookCopy c, Book bk
+                       where i.borrow = b
+                         and c.id = i.copyId
+                         and bk.id = c.bookId
+                         and (lower(bk.title) like lower(concat('%', :q, '%'))
+                              or lower(c.barcode) like lower(concat('%', :q, '%')))
+                   ))
             """)
     Page<Borrow> search(@Param("q") String q,
                         @Param("readerId") Long readerId,
@@ -81,5 +100,10 @@ public interface BorrowRepository extends JpaRepository<Borrow, Long> {
     /** Các phiếu đang mượn nhưng đã quá hạn (FR21, FR26). */
     List<Borrow> findByStatusAndDueDateBefore(BorrowStatus status, LocalDate date);
 
+    /** Các phiếu chờ thanh toán cọc đã tạo trước thời điểm cutoff. */
+    List<Borrow> findByStatusAndCreatedAtBefore(BorrowStatus status, LocalDateTime cutoff);
+
     long countByStatus(BorrowStatus status);
+
+    long countByStatusNot(BorrowStatus status);
 }

@@ -13,7 +13,7 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     /**
-     * Mật khẩu được lưu và so sánh dạng chữ thường (không mã hóa) để trang quản lý
+     * Mật khẩu được lưu và so sánh dạng chữ cái thường (không mã hóa) để trang quản lý
      * hiển thị được mật khẩu cụ thể. Chỉ phù hợp cho bản demo / đồ án.
      * Muốn quay lại mã hóa: đổi thành return new BCryptPasswordEncoder();
      */
@@ -26,6 +26,10 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
+            .csrf(csrf -> csrf
+                // Callback từ cổng thanh toán bên ngoài không có CSRF token; xác thực bằng HMAC
+                .ignoringRequestMatchers("/api/payments/deposit/callback")
+            )
             .authorizeHttpRequests(auth -> auth
                 // Các trang không cần đăng nhập
                 .requestMatchers(
@@ -34,6 +38,10 @@ public class SecurityConfig {
                     "/forgot-password",
                     "/style.css"
                 ).permitAll()
+
+                // Callback thanh toán cọc: cổng thanh toán gọi vào, xác thực chữ ký trong controller
+                .requestMatchers(HttpMethod.POST, "/api/payments/deposit/callback")
+                    .permitAll()
 
                 // Quản lý tài khoản: chỉ ADMIN
                 .requestMatchers("/accounts/**")
@@ -47,17 +55,22 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/books", "/books/**")
                     .authenticated()
 
-                // Thêm, sửa, xóa sách: ADMIN và LIBRARIAN
+                // Thêm, sửa, xóa sách + bản sao: ADMIN và LIBRARIAN
                 .requestMatchers(HttpMethod.POST, "/books/**")
                     .hasAnyRole("ADMIN", "LIBRARIAN")
 
-                                // Mượn - trả: ai đã đăng nhập cũng xem được (Độc giả chỉ thấy phiếu của mình,
-                // BorrowController kiểm tra). Lập phiếu và trả sách: chỉ ADMIN và LIBRARIAN.
+                // Mượn - trả: ai đã đăng nhập cũng xem được (Độc giả chỉ thấy phiếu của mình,
+                // BorrowController kiểm tra).
                 .requestMatchers(HttpMethod.GET, "/borrows", "/borrows/**")
+                    .authenticated()
+
+                // Độc giả được tự thanh toán cọc / hủy phiếu chờ cọc của chính mình
+                // (controller kiểm tra quyền sở hữu); các POST còn lại chỉ ADMIN/LIBRARIAN.
+                .requestMatchers(HttpMethod.POST, "/borrows/*/pay", "/borrows/*/cancel")
                     .authenticated()
                 .requestMatchers(HttpMethod.POST, "/borrows/**")
                     .hasAnyRole("ADMIN", "LIBRARIAN")
-                    
+
                 // Các trang và chức năng còn lại cần đăng nhập
                 .anyRequest().authenticated()
             )

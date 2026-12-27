@@ -119,7 +119,7 @@ CREATE TABLE book_copies (
     status  VARCHAR(20) NOT NULL DEFAULT 'AVAILABLE',
 
     CONSTRAINT fk_copies_book FOREIGN KEY (book_id) REFERENCES books (id),
-    CONSTRAINT chk_copies_status CHECK (status IN ('AVAILABLE', 'BORROWED', 'LOST', 'DAMAGED'))
+    CONSTRAINT chk_copies_status CHECK (status IN ('AVAILABLE', 'RESERVED', 'BORROWED', 'LOST', 'DAMAGED'))
 );
 
 
@@ -128,34 +128,46 @@ CREATE TABLE book_copies (
 -- =====================================================================
 
 CREATE TABLE borrows (
-    id           BIGINT      NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    reader_id    BIGINT      NOT NULL,
-    librarian_id BIGINT      NOT NULL,                -- thủ thư lập phiếu (accounts.id)
-    borrow_date  DATE        NOT NULL,
-    due_date     DATE        NOT NULL,
-    status       VARCHAR(20) NOT NULL DEFAULT 'BORROWING',
+    id              BIGINT         NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    reader_id       BIGINT         NOT NULL,
+    librarian_id    BIGINT         NOT NULL,                -- thủ thư lập phiếu (accounts.id)
+    borrow_date     DATE           NULL,                    -- null khi phiếu chờ thanh toán cọc
+    due_date        DATE           NULL,                    -- gán khi thanh toán cọc thành công
+    status          VARCHAR(20)    NOT NULL DEFAULT 'PENDING_DEPOSIT',
+    deposit_amount  DECIMAL(10,2)  NOT NULL DEFAULT 0,      -- 100.000đ/cuốn
+    deposit_status  VARCHAR(20)    NOT NULL DEFAULT 'UNPAID',
+    paid_at         DATETIME       NULL,
+    payment_ref     VARCHAR(100)   NULL,
+    deducted_amount DECIMAL(10,2)  NOT NULL DEFAULT 0,
+    refund_amount   DECIMAL(10,2)  NOT NULL DEFAULT 0,
+    refunded_at     DATETIME       NULL,
+    created_at      DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_borrows_reader    FOREIGN KEY (reader_id)    REFERENCES readers (id),
     CONSTRAINT fk_borrows_librarian FOREIGN KEY (librarian_id) REFERENCES accounts (id),
-    CONSTRAINT chk_borrows_status CHECK (status IN ('BORROWING', 'RETURNED', 'OVERDUE')),
-    CONSTRAINT chk_borrows_dates  CHECK (due_date >= borrow_date),
+    CONSTRAINT chk_borrows_status CHECK (status IN ('PENDING_DEPOSIT', 'BORROWING', 'RETURNED', 'OVERDUE', 'CANCELLED')),
+    CONSTRAINT chk_borrows_deposit_status CHECK (deposit_status IN ('UNPAID', 'PAID', 'REFUNDED', 'PARTIALLY_REFUNDED', 'FORFEITED')),
+    CONSTRAINT chk_borrows_dates  CHECK (borrow_date IS NULL OR due_date IS NULL OR due_date >= borrow_date),
+    CONSTRAINT chk_borrows_deposit CHECK (deposit_amount >= 0 AND deducted_amount >= 0 AND refund_amount >= 0),
     INDEX idx_borrows_status_due (status, due_date),
-    INDEX idx_borrows_reader (reader_id)
+    INDEX idx_borrows_reader (reader_id),
+    INDEX idx_borrows_deposit_status (deposit_status)
 );
 
 -- Mỗi dòng là một cuốn sách (bản sao) trong phiếu
 CREATE TABLE borrow_items (
-    id          BIGINT         NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    borrow_id   BIGINT         NOT NULL,
-    copy_id     BIGINT         NOT NULL,
-    return_date DATE,                                  -- ngày trả thực tế
-    fine        DECIMAL(10,2)  NOT NULL DEFAULT 0,
-    status      VARCHAR(20)    NOT NULL DEFAULT 'BORROWING',
+    id                   BIGINT         NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    borrow_id            BIGINT         NOT NULL,
+    copy_id              BIGINT         NOT NULL,
+    return_date          DATE,                                  -- ngày trả thực tế / ngày xử lý
+    fine                 DECIMAL(10,2)  NOT NULL DEFAULT 0,     -- tiền phạt quá hạn
+    compensation_amount  DECIMAL(10,2)  NOT NULL DEFAULT 0,     -- tiền bồi thường mất/hỏng
+    status               VARCHAR(20)    NOT NULL DEFAULT 'PENDING',
 
     CONSTRAINT fk_items_borrow FOREIGN KEY (borrow_id) REFERENCES borrows (id) ON DELETE CASCADE,
     CONSTRAINT fk_items_copy   FOREIGN KEY (copy_id)   REFERENCES book_copies (id),
-    CONSTRAINT chk_items_status CHECK (status IN ('BORROWING', 'RETURNED', 'LOST')),
-    CONSTRAINT chk_items_fine   CHECK (fine >= 0),
+    CONSTRAINT chk_items_status CHECK (status IN ('PENDING', 'BORROWING', 'RETURNED', 'LOST', 'CANCELLED')),
+    CONSTRAINT chk_items_fine   CHECK (fine >= 0 AND compensation_amount >= 0),
     UNIQUE (borrow_id, copy_id)
 );
 
@@ -259,14 +271,16 @@ INSERT INTO book_copies (book_id, barcode, status) VALUES
 (4, 'KINH001',  'AVAILABLE'),
 (5, 'VAN003',   'AVAILABLE');
 
--- Phiếu 1: quá hạn (giống ảnh giao diện). Phiếu 2: đã trả.
-INSERT INTO borrows (reader_id, librarian_id, borrow_date, due_date, status) VALUES
-(1, 2, '2025-06-04', '2025-06-18', 'OVERDUE'),
-(2, 2, '2025-05-10', '2025-05-24', 'RETURNED');
+-- Phiếu 1: quá hạn (đã cọc). Phiếu 2: đã trả (đã hoàn cọc).
+INSERT INTO borrows (reader_id, librarian_id, borrow_date, due_date, status,
+                     deposit_amount, deposit_status, deducted_amount, refund_amount, paid_at, refunded_at)
+VALUES
+(1, 2, '2025-06-04', '2025-06-18', 'OVERDUE',  100000, 'PAID',     0, 0,      '2025-06-04 08:00:00', NULL),
+(2, 2, '2025-05-10', '2025-05-24', 'RETURNED', 100000, 'REFUNDED', 0, 100000, '2025-05-10 08:00:00', '2025-05-20 09:00:00');
 
-INSERT INTO borrow_items (borrow_id, copy_id, return_date, fine, status) VALUES
-(1, 1, NULL,         0, 'BORROWING'),
-(2, 3, '2025-05-20', 0, 'RETURNED');
+INSERT INTO borrow_items (borrow_id, copy_id, return_date, fine, compensation_amount, status) VALUES
+(1, 1, NULL,         0, 0, 'BORROWING'),
+(2, 3, '2025-05-20', 0, 0, 'RETURNED');
 
 INSERT INTO digital_resources (title, author_id, category_id, description, file_path, format) VALUES
 ('Tài liệu Java cơ bản',        3, 1, 'Tài liệu tham khảo Java',     '/uploads/java-co-ban.pdf', 'PDF'),

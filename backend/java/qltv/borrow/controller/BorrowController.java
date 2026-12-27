@@ -1,6 +1,7 @@
 // backend/java/qltv/borrow/controller/BorrowController.java
 package qltv.borrow.controller;
 
+import java.math.BigDecimal;
 import java.security.Principal;
 import java.util.List;
 
@@ -13,20 +14,29 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import qltv.account.Account;
 import qltv.account.AccountService;
 import qltv.account.Role;
 import qltv.borrow.dto.BorrowDetail;
+import qltv.borrow.dto.BorrowHistoryRow;
 import qltv.borrow.dto.BorrowRow;
 import qltv.borrow.enums.BorrowStatus;
+import qltv.borrow.enums.DepositStatus;
+import qltv.borrow.enums.ReturnCondition;
 import qltv.borrow.service.BorrowService;
+import qltv.payment.PaymentGateway;
+import qltv.payment.PaymentInitResult;
+import qltv.payment.PaymentProperties;
+import qltv.payment.PaymentRequest;
 import qltv.reader.Reader;
 
 /**
  * Quản lý mượn - trả sách.
  * Xem: mọi người dùng đã đăng nhập (Độc giả chỉ thấy phiếu của chính mình).
- * Ghi (lập phiếu, trả sách): chỉ ADMIN và LIBRARIAN, được chặn ở SecurityConfig.
+ * Lập phiếu, trả sách: ADMIN và LIBRARIAN (chặn ở SecurityConfig).
+ * Thanh toán cọc / hủy phiếu chờ cọc: Độc giả sở hữu phiếu (staff được hủy phiếu chờ cọc).
  */
 @Controller
 @RequestMapping("/borrows")
@@ -34,14 +44,21 @@ public class BorrowController {
 
     private final BorrowService borrowService;
     private final AccountService accountService;
+    private final PaymentGateway paymentGateway;
+    private final PaymentProperties paymentProperties;
 
-    public BorrowController(BorrowService borrowService, AccountService accountService) {
+    public BorrowController(BorrowService borrowService,
+                            AccountService accountService,
+                            PaymentGateway paymentGateway,
+                            PaymentProperties paymentProperties) {
         this.borrowService = borrowService;
         this.accountService = accountService;
+        this.paymentGateway = paymentGateway;
+        this.paymentProperties = paymentProperties;
     }
 
     // ---------------------------------------------------------------------
-    // DANH SÁCH + TRA CỨU + CHI TIẾT  (FR21, FR23, FR24)
+    // DANH SÁCH + TRA CỨU + CHI TIẾT
     // ---------------------------------------------------------------------
 
     @GetMapping
@@ -57,35 +74,52 @@ public class BorrowController {
         boolean staff = account.getRole() != Role.READER;
         Reader ownReader = staff ? null : accountService.findReaderOf(account);
 
+        // Đồng bộ trạng thái quá hạn đúng 1 lần cho cả request
+        borrowService.syncOverdue();
+
         BorrowStatus statusFilter = parseStatus(status);
+        String activeTab = "history".equals(tab) ? "history" : "borrows";
+        int safePage = Math.max(page, 0);
 
         // Danh sách: nhân viên thấy tất cả, Độc giả chỉ thấy phiếu của mình
         Page<BorrowRow> data;
         Long filterReaderId;
         if (staff) {
-            data = borrowService.search(q, statusFilter, null, page);
+            data = borrowService.search(q, statusFilter, null, safePage);
             filterReaderId = null;
         } else if (ownReader == null) {
             data = Page.empty();
             filterReaderId = -1L;
         } else {
-            data = borrowService.search(q, statusFilter, ownReader.getId(), page);
+            data = borrowService.search(q, statusFilter, ownReader.getId(), safePage);
             filterReaderId = ownReader.getId();
         }
 
         model.addAttribute("view", "borrows");
-        model.addAttribute("title", "Quản lý phiếu mượn");
-        model.addAttribute("activeTab", tab);
+        model.addAttribute("title", staff ? "Quản lý phiếu mượn" : "Phiếu mượn của tôi");
+        model.addAttribute("activeTab", activeTab);
         model.addAttribute("data", data);
-        model.addAttribute("historyItems", borrowService.getTransactionHistory(q, statusFilter, filterReaderId));
         model.addAttribute("q", q);
         model.addAttribute("status", statusFilter == null ? "" : statusFilter.name());
         model.addAttribute("statuses", BorrowStatus.values());
         model.addAttribute("canManage", staff);
-        model.addAttribute("loanDays", BorrowService.LOAN_DAYS);
-        model.addAttribute("maxItems", BorrowService.MAX_ACTIVE_ITEMS);
-        
-        // Chi tiết một phiếu (mở modal xem / trả sách)
+        model.addAttribute("noReaderProfile", !staff && ownReader == null);
+        model.addAttribute("page", safePage);
+        model.addAttribute("loanDays", borrowService.getLoanDays());
+        model.addAttribute("maxItems", borrowService.getMaxActiveItems());
+        model.addAttribute("depositPerItem", borrowService.getDepositPerItem());
+        model.addAttribute("lateFeePerDay", borrowService.getLateFeePerDay());
+        model.addAttribute("mockPaymentEnabled", paymentProperties.isMockEnabled());
+
+        // Chỉ truy vấn lịch sử khi thực sự đang ở tab Lịch sử giao dịch
+        if ("history".equals(activeTab)) {
+            Page<BorrowHistoryRow> historyPage = borrowService.getTransactionHistory(
+                    q, statusFilter, filterReaderId, safePage);
+            model.addAttribute("historyPage", historyPage);
+            model.addAttribute("historyItems", historyPage.getContent());
+        }
+
+        // Chi tiết một phiếu (mở modal xem / thanh toán / trả sách)
         if (viewId != null) {
             try {
                 BorrowDetail detail = borrowService.findDetail(viewId);
@@ -94,11 +128,14 @@ public class BorrowController {
 
                 if (allowed) {
                     model.addAttribute("detail", detail);
-                } else {
+                } else if (!model.containsAttribute("error")) {
+                    // Giữ thông báo lỗi cụ thể của thao tác vừa thực hiện (nếu có)
                     model.addAttribute("error", "Bạn không có quyền xem phiếu mượn này");
                 }
             } catch (IllegalArgumentException e) {
-                model.addAttribute("error", e.getMessage());
+                if (!model.containsAttribute("error")) {
+                    model.addAttribute("error", e.getMessage());
+                }
             }
         }
 
@@ -112,7 +149,7 @@ public class BorrowController {
     }
 
     // ---------------------------------------------------------------------
-    // LẬP PHIẾU MƯỢN  (FR16, FR17, FR18)
+    // LẬP PHIẾU MƯỢN
     // ---------------------------------------------------------------------
 
     @PostMapping("/save")
@@ -124,10 +161,11 @@ public class BorrowController {
             Account librarian = accountService.findByUsername(principal.getName());
             Long id = borrowService.createBorrow(readerId, bookIds, librarian.getId());
 
-            ra.addFlashAttribute("success", "Lập phiếu mượn thành công! Mã phiếu: #" + id);
+            ra.addFlashAttribute("success",
+                    "Lập phiếu mượn thành công! Mã phiếu #" + id
+                            + ". Độc giả cần thanh toán tiền cọc để phiếu chuyển sang Đang mượn.");
 
         } catch (IllegalArgumentException e) {
-            // Không đủ điều kiện mượn: báo lỗi và giữ lại dữ liệu đã nhập để nhập lại
             ra.addFlashAttribute("error", e.getMessage());
             ra.addFlashAttribute("reopenCreate", true);
             ra.addFlashAttribute("formReaderId", readerId);
@@ -141,34 +179,178 @@ public class BorrowController {
     }
 
     // ---------------------------------------------------------------------
-    // GHI NHẬN TRẢ SÁCH  (FR19, FR20)
+    // THANH TOÁN CỌC (ĐỘC GIẢ) + HỦY PHIẾU CHỜ CỌC
     // ---------------------------------------------------------------------
 
-    /** Trả tất cả các cuốn còn lại của phiếu. */
-    @PostMapping("/{id}/return")
-    public String returnAll(@PathVariable Long id, RedirectAttributes ra) {
+    @PostMapping("/{id}/pay")
+    public String pay(@PathVariable Long id,
+                      @RequestParam(required = false) String tab,
+                      @RequestParam(required = false) String q,
+                      @RequestParam(required = false) String status,
+                      @RequestParam(required = false) Integer page,
+                      Principal principal,
+                      RedirectAttributes ra) {
         try {
-            borrowService.returnAll(id);
-            ra.addFlashAttribute("success", "Ghi nhận trả sách thành công!");
+            Account account = accountService.findByUsername(principal.getName());
+            if (account.getRole() != Role.READER) {
+                throw new IllegalArgumentException("Chỉ độc giả mới được thanh toán tiền cọc");
+            }
+            Reader own = accountService.findReaderOf(account);
+            if (own == null) {
+                throw new IllegalArgumentException("Tài khoản chưa có hồ sơ độc giả");
+            }
+
+            BorrowDetail detail = borrowService.findDetail(id);
+            if (!own.getId().equals(detail.readerId())) {
+                throw new IllegalArgumentException("Bạn không có quyền thanh toán phiếu mượn này");
+            }
+            if (detail.status() != BorrowStatus.PENDING_DEPOSIT
+                    || detail.depositStatus() != DepositStatus.UNPAID) {
+                throw new IllegalArgumentException("Phiếu mượn không còn ở trạng thái chờ thanh toán cọc");
+            }
+
+            String returnUrl = ServletUriComponentsBuilder.fromCurrentContextPath()
+                    .path("/borrows/{id}/pay/result")
+                    .buildAndExpand(id)
+                    .toUriString();
+
+            PaymentRequest request = new PaymentRequest(
+                    id,
+                    own.getId(),
+                    own.getReaderCode(),
+                    detail.depositAmount().longValue(),
+                    "Dat coc muon sach phieu #" + id,
+                    returnUrl);
+
+            PaymentInitResult result = paymentGateway.createPayment(request);
+            if (!result.configured() || result.redirectUrl() == null || result.redirectUrl().isBlank()) {
+                ra.addFlashAttribute("warning", result.message() != null
+                        ? result.message()
+                        : "Cổng thanh toán QR chưa được cấu hình.");
+                return redirectToBorrows(id, tab, q, status, page, ra);
+            }
+            return "redirect:" + result.redirectUrl();
 
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("error", e.getMessage());
-
+            return redirectToBorrows(id, tab, q, status, page, ra);
         } catch (Exception e) {
-            ra.addFlashAttribute("error", "Không thể ghi nhận trả sách. Vui lòng thử lại.");
+            ra.addFlashAttribute("error", "Không thể khởi tạo thanh toán. Vui lòng thử lại.");
+            return redirectToBorrows(id, tab, q, status, page, ra);
         }
+    }
 
-        ra.addAttribute("viewId", id);   // quay lại chi tiết phiếu vừa thao tác
+    /** Trang quay lại sau khi độc giả hoàn tất quét QR (kết quả thật do callback xác nhận). */
+    @GetMapping("/{id}/pay/result")
+    public String payResult(@PathVariable Long id,
+                            Principal principal,
+                            RedirectAttributes ra) {
+        try {
+            Account account = accountService.findByUsername(principal.getName());
+            if (account.getRole() != Role.READER) {
+                throw new IllegalArgumentException("Chỉ độc giả mới được xem kết quả thanh toán cọc");
+            }
+            Reader own = accountService.findReaderOf(account);
+            if (own == null) {
+                throw new IllegalArgumentException("Tài khoản chưa có hồ sơ độc giả");
+            }
+            BorrowDetail detail = borrowService.findDetail(id);
+            if (!own.getId().equals(detail.readerId())) {
+                throw new IllegalArgumentException("Bạn không có quyền xem phiếu mượn này");
+            }
+            if (detail.depositStatus() == DepositStatus.PAID) {
+                ra.addFlashAttribute("success", "Thanh toán cọc thành công! Phiếu đã chuyển sang Đang mượn.");
+            } else if (detail.status() == BorrowStatus.PENDING_DEPOSIT) {
+                ra.addFlashAttribute("warning",
+                        "Hệ thống đang chờ xác nhận thanh toán từ cổng QR. Vui lòng tải lại trang sau ít phút.");
+            } else {
+                ra.addFlashAttribute("error", "Phiếu mượn không còn chờ thanh toán cọc.");
+            }
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        }
+        ra.addAttribute("viewId", id);
         return "redirect:/borrows";
     }
 
-    /** Trả một cuốn trong phiếu. */
+    @PostMapping("/{id}/cancel")
+    public String cancel(@PathVariable Long id,
+                         @RequestParam(required = false) String tab,
+                         @RequestParam(required = false) String q,
+                         @RequestParam(required = false) String status,
+                         @RequestParam(required = false) Integer page,
+                         Principal principal,
+                         RedirectAttributes ra) {
+        try {
+            Account account = accountService.findByUsername(principal.getName());
+            boolean staff = account.getRole() != Role.READER;
+            Long ownReaderId = staff ? null : accountService.findReaderOf(account) == null
+                    ? null : accountService.findReaderOf(account).getId();
+            if (!staff && ownReaderId == null) {
+                throw new IllegalArgumentException("Tài khoản chưa có hồ sơ độc giả");
+            }
+            borrowService.cancelPendingBorrow(id, ownReaderId, staff);
+            ra.addFlashAttribute("success", "Đã hủy phiếu mượn và giải phóng bản sao đang giữ chỗ.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        } catch (Exception e) {
+            ra.addFlashAttribute("error", "Không thể hủy phiếu mượn. Vui lòng thử lại.");
+        }
+        return redirectToBorrows(id, tab, q, status, page, ra);
+    }
+
+    // ---------------------------------------------------------------------
+    // GHI NHẬN TRẢ SÁCH
+    // ---------------------------------------------------------------------
+
+    /** Trả tất cả các cuốn còn lại của phiếu ở tình trạng bình thường. */
+    @PostMapping("/{id}/return")
+    public String returnAll(@PathVariable Long id,
+                            @RequestParam(required = false) String tab,
+                            @RequestParam(required = false) String q,
+                            @RequestParam(required = false) String status,
+                            @RequestParam(required = false) Integer page,
+                            RedirectAttributes ra) {
+        try {
+            borrowService.returnAll(id);
+            ra.addFlashAttribute("success", "Ghi nhận trả sách và quyết toán cọc thành công!");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        } catch (Exception e) {
+            ra.addFlashAttribute("error", "Không thể ghi nhận trả sách. Vui lòng thử lại.");
+        }
+        return redirectToBorrows(id, tab, q, status, page, ra);
+    }
+
+    /** Trả một cuốn trong phiếu, kèm tình trạng Bình thường / Hỏng / Mất. */
     @PostMapping("/{id}/items/{itemId}/return")
     public String returnItem(@PathVariable Long id,
                              @PathVariable Long itemId,
+                             @RequestParam(defaultValue = "NORMAL") String condition,
+                             @RequestParam(required = false) String compensation,
+                             @RequestParam(required = false) String tab,
+                             @RequestParam(required = false) String q,
+                             @RequestParam(required = false) String status,
+                             @RequestParam(required = false) Integer page,
                              RedirectAttributes ra) {
         try {
-            borrowService.returnItem(id, itemId);
+            ReturnCondition parsedCondition;
+            try {
+                parsedCondition = ReturnCondition.valueOf(condition.trim().toUpperCase());
+            } catch (Exception e) {
+                throw new IllegalArgumentException("Tình trạng sách không hợp lệ");
+            }
+
+            BigDecimal comp = BigDecimal.ZERO;
+            if (compensation != null && !compensation.isBlank()) {
+                try {
+                    comp = new BigDecimal(compensation.trim());
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("Mức bồi thường không hợp lệ");
+                }
+            }
+
+            borrowService.returnItem(id, itemId, parsedCondition, comp);
             ra.addFlashAttribute("success", "Đã ghi nhận trả sách!");
 
         } catch (IllegalArgumentException e) {
@@ -178,11 +360,20 @@ public class BorrowController {
             ra.addFlashAttribute("error", "Không thể ghi nhận trả sách. Vui lòng thử lại.");
         }
 
-        ra.addAttribute("viewId", id);
-        return "redirect:/borrows";
+        return redirectToBorrows(id, tab, q, status, page, ra);
     }
 
     // ---------------------------------------------------------------------
+
+    private String redirectToBorrows(Long viewId, String tab, String q, String status,
+                                     Integer page, RedirectAttributes ra) {
+        ra.addAttribute("viewId", viewId);
+        if (tab != null && !tab.isBlank()) ra.addAttribute("tab", tab);
+        if (q != null && !q.isBlank()) ra.addAttribute("q", q);
+        if (status != null && !status.isBlank()) ra.addAttribute("status", status);
+        if (page != null && page > 0) ra.addAttribute("page", page);
+        return "redirect:/borrows";
+    }
 
     /** Chuyển chuỗi trên URL thành trạng thái; giá trị lạ hoặc rỗng = không lọc. */
     private BorrowStatus parseStatus(String status) {

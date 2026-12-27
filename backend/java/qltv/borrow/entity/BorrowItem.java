@@ -1,6 +1,7 @@
 // backend/java/qltv/borrow/entity/BorrowItem.java
 package qltv.borrow.entity;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import jakarta.persistence.Column;
@@ -32,13 +33,19 @@ public class BorrowItem {
     @Column(name = "copy_id", nullable = false)
     private Long copyId;
 
-    // Ngày trả thực tế, null khi chưa trả
+    // Ngày trả thực tế / ngày xử lý mất hỏng, null khi chưa xử lý
     @Column(name = "return_date")
     private LocalDate returnDate;
 
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal fine = BigDecimal.ZERO;
+
+    @Column(name = "compensation_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal compensationAmount = BigDecimal.ZERO;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private BorrowItemStatus status = BorrowItemStatus.BORROWING;
+    private BorrowItemStatus status = BorrowItemStatus.PENDING;
 
     public Long getId() {
         return id;
@@ -70,6 +77,22 @@ public class BorrowItem {
 
     public void setReturnDate(LocalDate returnDate) {
         this.returnDate = returnDate;
+    }
+
+    public BigDecimal getFine() {
+        return fine;
+    }
+
+    public void setFine(BigDecimal fine) {
+        this.fine = fine;
+    }
+
+    public BigDecimal getCompensationAmount() {
+        return compensationAmount;
+    }
+
+    public void setCompensationAmount(BigDecimal compensationAmount) {
+        this.compensationAmount = compensationAmount;
     }
 
     public BorrowItemStatus getStatus() {
