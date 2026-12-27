@@ -1,3 +1,4 @@
+
 // backend/java/qltv/borrow/controller/BorrowController.java
 package qltv.borrow.controller;
 
@@ -146,6 +147,46 @@ public class BorrowController {
         }
 
         return "index";
+    }
+
+    // ---------------------------------------------------------------------
+    // ĐỘC GIẢ TỰ GỬI YÊU CẦU MƯỢN SÁCH
+    // ---------------------------------------------------------------------
+
+    @PostMapping("/request")
+    public String requestBorrow(@RequestParam("bookId") Long bookId,
+                                Principal principal,
+                                RedirectAttributes ra) {
+        try {
+            Account account = accountService.findByUsername(principal.getName());
+
+            if (account.getRole() != Role.READER) {
+                throw new IllegalArgumentException(
+                        "Chỉ độc giả mới được tự gửi yêu cầu mượn sách");
+            }
+
+            Reader reader = accountService.findReaderOf(account);
+
+            if (reader == null) {
+                throw new IllegalArgumentException(
+                        "Tài khoản chưa được liên kết với hồ sơ độc giả");
+            }
+
+            Long id = borrowService.requestBorrow(reader.getId(), bookId);
+
+            ra.addFlashAttribute("success",
+                    "Gửi yêu cầu mượn thành công! Mã phiếu #" + id
+                            + ". Vui lòng thanh toán tiền cọc để bắt đầu mượn sách.");
+
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+
+        } catch (Exception e) {
+            ra.addFlashAttribute("error",
+                    "Không thể gửi yêu cầu mượn sách. Vui lòng thử lại.");
+        }
+
+        return "redirect:/borrows";
     }
 
     // ---------------------------------------------------------------------

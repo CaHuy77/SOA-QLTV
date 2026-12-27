@@ -1,4 +1,4 @@
-// backend/java/qltv/borrow/entity/Borrow.java
+
 package qltv.borrow.entity;
 
 import java.math.BigDecimal;
@@ -36,7 +36,7 @@ public class Borrow {
     private Long readerId;
 
     // Thủ thư lập phiếu: accounts.id
-    @Column(name = "librarian_id", nullable = false)
+    @Column(name = "librarian_id", nullable = true)
     private Long librarianId;
 
     // Ngày mượn/hạn trả được gán khi thanh toán cọc thành công

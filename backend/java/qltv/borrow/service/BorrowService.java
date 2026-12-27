@@ -121,6 +121,15 @@ public class BorrowService {
      * @return id phiếu mượn vừa tạo
      */
     @Transactional
+    public Long requestBorrow(Long readerId, Long bookId) {
+        if (bookId == null) {
+            throw new IllegalArgumentException("Không xác định được sách cần mượn");
+        }
+
+        return createBorrow(readerId, List.of(bookId), null);
+    }
+    
+    @Transactional
     public Long createBorrow(Long readerId, List<Long> bookIds, Long librarianId) {
 
         if (readerId == null) {
@@ -587,9 +596,11 @@ public class BorrowService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiếu mượn"));
 
         Reader reader = readerRepository.findById(borrow.getReaderId()).orElse(null);
-        String librarianName = accountRepository.findById(borrow.getLibrarianId())
-                .map(Account::getFullName)
-                .orElse("—");
+        String librarianName = borrow.getLibrarianId() == null
+                ? "Độc giả tự tạo phiếu"
+                : accountRepository.findById(borrow.getLibrarianId())
+                        .map(Account::getFullName)
+                        .orElse("—");
 
         Set<Long> copyIds = borrow.getItems().stream()
                 .map(BorrowItem::getCopyId)
