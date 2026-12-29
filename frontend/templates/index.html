@@ -1488,24 +1488,6 @@
 				      <!-- Admin và Thủ thư -->
 				      <th:block th:if="${roleCode == 0 or roleCode == 1}">
 
-				          <!-- Nút Xem -->
-				          <button type="button"
-				                  class="btn btn-sm btn-outline-info"
-				                  data-bs-toggle="modal"
-				                  data-bs-target="#viewBookModal"
-				                  th:data-id="${b.id}"
-				                  th:data-title="${b.title}"
-				                  th:data-isbn="${b.isbn}"
-				                  th:data-year="${b.publishYear}"
-				                  th:data-author="${authorNames[b.authorId]}"
-				                  th:data-category="${categoryNames[b.categoryId]}"
-				                  th:data-publisher="${publisherNames[b.publisherId]}"
-				                  th:data-description="${b.description}"
-				                  th:data-cover="${b.coverUrl}"
-				                  onclick="viewBook(this)">
-				              Xem
-				          </button>
-
 				          <!-- Nút Sửa -->
 				          <a th:href="@{/books(editId=${b.id}, q=${q}, categoryId=${categoryId}, publishYear=${publishYear}, page=${data.number})}"
 				             class="btn btn-sm btn-outline-warning">
