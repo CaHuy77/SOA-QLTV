@@ -36,8 +36,9 @@ import qltv.reader.Reader;
 /**
  * Quản lý mượn - trả sách.
  * Xem: mọi người dùng đã đăng nhập (Độc giả chỉ thấy phiếu của chính mình).
- * Lập phiếu, trả sách: ADMIN và LIBRARIAN (chặn ở SecurityConfig).
- * Thanh toán cọc / hủy phiếu chờ cọc: Độc giả sở hữu phiếu (staff được hủy phiếu chờ cọc).
+ * Lập phiếu, duyệt/từ chối yêu cầu mượn, trả sách: ADMIN và LIBRARIAN (chặn ở SecurityConfig).
+ * Gửi yêu cầu mượn / thanh toán cọc / hủy phiếu chờ: Độc giả sở hữu phiếu
+ * (staff được hủy phiếu chờ duyệt hoặc chờ cọc).
  */
 @Controller
 @RequestMapping("/borrows")
@@ -175,8 +176,8 @@ public class BorrowController {
             Long id = borrowService.requestBorrow(reader.getId(), bookId);
 
             ra.addFlashAttribute("success",
-                    "Gửi yêu cầu mượn thành công! Mã phiếu #" + id
-                            + ". Vui lòng thanh toán tiền cọc để bắt đầu mượn sách.");
+                    "Đã gửi yêu cầu mượn sách! Mã phiếu #" + id
+                            + " đang ở trạng thái Chờ duyệt. Vui lòng chờ thủ thư duyệt yêu cầu.");
 
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("error", e.getMessage());
@@ -220,7 +221,51 @@ public class BorrowController {
     }
 
     // ---------------------------------------------------------------------
-    // THANH TOÁN CỌC (ĐỘC GIẢ) + HỦY PHIẾU CHỜ CỌC
+    // DUYỆT / TỪ CHỐI YÊU CẦU MƯỢN (THỦ THƯ / ADMIN)
+    // ---------------------------------------------------------------------
+
+    @PostMapping("/{id}/approve")
+    public String approve(@PathVariable Long id,
+                          @RequestParam(required = false) String tab,
+                          @RequestParam(required = false) String q,
+                          @RequestParam(required = false) String status,
+                          @RequestParam(required = false) Integer page,
+                          RedirectAttributes ra) {
+        try {
+            borrowService.approveBorrowRequest(id);
+            ra.addFlashAttribute("success",
+                    "Đã duyệt yêu cầu mượn phiếu #" + id
+                            + ". Phiếu chuyển sang Chờ thanh toán cọc.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        } catch (Exception e) {
+            ra.addFlashAttribute("error", "Không thể duyệt yêu cầu mượn. Vui lòng thử lại.");
+        }
+        return redirectToBorrows(id, tab, q, status, page, ra);
+    }
+
+    @PostMapping("/{id}/reject")
+    public String reject(@PathVariable Long id,
+                         @RequestParam(required = false) String tab,
+                         @RequestParam(required = false) String q,
+                         @RequestParam(required = false) String status,
+                         @RequestParam(required = false) Integer page,
+                         RedirectAttributes ra) {
+        try {
+            borrowService.rejectBorrowRequest(id);
+            ra.addFlashAttribute("success",
+                    "Đã từ chối yêu cầu mượn phiếu #" + id
+                            + " và giải phóng bản sao đang giữ chỗ.");
+        } catch (IllegalArgumentException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+        } catch (Exception e) {
+            ra.addFlashAttribute("error", "Không thể từ chối yêu cầu mượn. Vui lòng thử lại.");
+        }
+        return redirectToBorrows(id, tab, q, status, page, ra);
+    }
+
+    // ---------------------------------------------------------------------
+    // THANH TOÁN CỌC (ĐỘC GIẢ) + HỦY PHIẾU CHỜ DUYỆT / CHỜ CỌC
     // ---------------------------------------------------------------------
 
     @PostMapping("/{id}/pay")

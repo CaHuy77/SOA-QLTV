@@ -79,12 +79,14 @@ public interface BorrowItemRepository extends JpaRepository<BorrowItem, Long> {
             JOIN books bk ON bk.id = c.book_id
             WHERE (:readerId IS NULL OR b.reader_id = :readerId)
               AND (:status = ''
+                   OR (:status = 'PENDING_APPROVAL' AND b.status = 'PENDING_APPROVAL')
                    OR (:status = 'PENDING_DEPOSIT' AND b.status = 'PENDING_DEPOSIT')
                    OR (:status = 'BORROWING' AND i.status = 'BORROWING'
                        AND (b.due_date IS NULL OR b.due_date >= :today))
                    OR (:status = 'OVERDUE' AND b.status = 'OVERDUE' AND i.status = 'BORROWING')
                    OR (:status = 'RETURNED' AND i.status = 'RETURNED')
-                   OR (:status = 'CANCELLED' AND b.status = 'CANCELLED'))
+                   OR (:status = 'CANCELLED' AND b.status = 'CANCELLED')
+                   OR (:status = 'REJECTED' AND b.status = 'REJECTED'))
               AND (:q = ''
                    OR LOWER(CONCAT('#', b.id)) LIKE CONCAT('%', :q, '%')
                    OR LOWER(CONCAT(b.id, '')) LIKE CONCAT('%', :q, '%')
@@ -103,12 +105,14 @@ public interface BorrowItemRepository extends JpaRepository<BorrowItem, Long> {
             JOIN books bk ON bk.id = c.book_id
             WHERE (:readerId IS NULL OR b.reader_id = :readerId)
               AND (:status = ''
+                   OR (:status = 'PENDING_APPROVAL' AND b.status = 'PENDING_APPROVAL')
                    OR (:status = 'PENDING_DEPOSIT' AND b.status = 'PENDING_DEPOSIT')
                    OR (:status = 'BORROWING' AND i.status = 'BORROWING'
                        AND (b.due_date IS NULL OR b.due_date >= :today))
                    OR (:status = 'OVERDUE' AND b.status = 'OVERDUE' AND i.status = 'BORROWING')
                    OR (:status = 'RETURNED' AND i.status = 'RETURNED')
-                   OR (:status = 'CANCELLED' AND b.status = 'CANCELLED'))
+                   OR (:status = 'CANCELLED' AND b.status = 'CANCELLED')
+                   OR (:status = 'REJECTED' AND b.status = 'REJECTED'))
               AND (:q = ''
                    OR LOWER(CONCAT('#', b.id)) LIKE CONCAT('%', :q, '%')
                    OR LOWER(CONCAT(b.id, '')) LIKE CONCAT('%', :q, '%')

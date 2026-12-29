@@ -114,11 +114,9 @@ public class BorrowService {
     // =====================================================================
 
     /**
-     * Lập phiếu mượn ở trạng thái PENDING_DEPOSIT và giữ chỗ bản sao (RESERVED).
-     * Phiếu chỉ chuyển sang BORROWING sau khi cổng thanh toán xác nhận đã cọc.
-     *
-     * @param bookIds mỗi đầu sách chọn một cuốn
-     * @return id phiếu mượn vừa tạo
+     * Độc giả tự gửi yêu cầu mượn sách: phiếu ở trạng thái PENDING_APPROVAL (Chờ duyệt)
+     * và giữ chỗ bản sao (RESERVED). Thủ thư/Admin duyệt xong phiếu mới chuyển sang
+     * PENDING_DEPOSIT để độc giả thanh toán cọc.
      */
     @Transactional
     public Long requestBorrow(Long readerId, Long bookId) {
@@ -126,11 +124,22 @@ public class BorrowService {
             throw new IllegalArgumentException("Không xác định được sách cần mượn");
         }
 
-        return createBorrow(readerId, List.of(bookId), null);
+        return createBorrowInternal(readerId, List.of(bookId), null,
+                BorrowStatus.PENDING_APPROVAL);
     }
-    
+
+    /**
+     * Thủ thư/Admin lập phiếu mượn ở trạng thái PENDING_DEPOSIT và giữ chỗ bản sao (RESERVED).
+     * Phiếu chỉ chuyển sang BORROWING sau khi cổng thanh toán xác nhận đã cọc.
+     */
     @Transactional
     public Long createBorrow(Long readerId, List<Long> bookIds, Long librarianId) {
+        return createBorrowInternal(readerId, bookIds, librarianId,
+                BorrowStatus.PENDING_DEPOSIT);
+    }
+
+    private Long createBorrowInternal(Long readerId, List<Long> bookIds, Long librarianId,
+                                      BorrowStatus initialStatus) {
 
         if (readerId == null) {
             throw new IllegalArgumentException("Vui lòng chọn độc giả");
@@ -183,7 +192,7 @@ public class BorrowService {
         Borrow borrow = new Borrow();
         borrow.setReaderId(readerId);
         borrow.setLibrarianId(librarianId);
-        borrow.setStatus(BorrowStatus.PENDING_DEPOSIT);
+        borrow.setStatus(initialStatus);
         borrow.setDepositStatus(DepositStatus.UNPAID);
         borrow.setDepositAmount(BigDecimal.valueOf(properties.getDepositPerItem())
                 .multiply(BigDecimal.valueOf(sortedBookIds.size())));
@@ -268,8 +277,35 @@ public class BorrowService {
     }
 
     /**
-     * Hủy phiếu đang chờ thanh toán cọc và giải phóng bản sao đang giữ chỗ.
-     * Độc giả chỉ được hủy phiếu của chính mình; nhân viên được hủy bất kỳ phiếu chờ cọc nào.
+     * Thủ thư/Admin duyệt yêu cầu mượn sách: PENDING_APPROVAL -> PENDING_DEPOSIT.
+     * Bản sao vẫn được giữ chỗ (RESERVED) để độc giả thanh toán cọc.
+     */
+    @Transactional
+    public void approveBorrowRequest(Long borrowId) {
+        Borrow borrow = lockBorrow(borrowId);
+        if (borrow.getStatus() != BorrowStatus.PENDING_APPROVAL) {
+            throw new IllegalArgumentException("Chỉ có thể duyệt yêu cầu mượn đang chờ duyệt");
+        }
+        borrow.setStatus(BorrowStatus.PENDING_DEPOSIT);
+    }
+
+    /**
+     * Thủ thư/Admin từ chối yêu cầu mượn sách: phiếu chuyển sang REJECTED, giải phóng
+     * bản sao đang giữ chỗ và hủy các cuốn trong phiếu.
+     */
+    @Transactional
+    public void rejectBorrowRequest(Long borrowId) {
+        Borrow borrow = lockBorrow(borrowId);
+        if (borrow.getStatus() != BorrowStatus.PENDING_APPROVAL) {
+            throw new IllegalArgumentException("Chỉ có thể từ chối yêu cầu mượn đang chờ duyệt");
+        }
+        releaseAndFinish(borrow, BorrowStatus.REJECTED);
+    }
+
+    /**
+     * Hủy phiếu đang chờ duyệt / chờ thanh toán cọc và giải phóng bản sao đang giữ chỗ.
+     * Độc giả chỉ được hủy phiếu của chính mình; nhân viên được hủy bất kỳ phiếu nào
+     * đang chờ duyệt hoặc chờ thanh toán cọc.
      */
     @Transactional
     public void cancelPendingBorrow(Long borrowId, Long readerId, boolean staff) {
@@ -278,10 +314,12 @@ public class BorrowService {
         if (!staff && (readerId == null || !readerId.equals(borrow.getReaderId()))) {
             throw new IllegalArgumentException("Bạn không có quyền hủy phiếu mượn này");
         }
-        if (borrow.getStatus() != BorrowStatus.PENDING_DEPOSIT) {
-            throw new IllegalArgumentException("Chỉ có thể hủy phiếu đang chờ thanh toán cọc");
+        if (borrow.getStatus() != BorrowStatus.PENDING_DEPOSIT
+                && borrow.getStatus() != BorrowStatus.PENDING_APPROVAL) {
+            throw new IllegalArgumentException(
+                    "Chỉ có thể hủy phiếu đang chờ duyệt hoặc chờ thanh toán cọc");
         }
-        cancelLocked(borrow);
+        releaseAndFinish(borrow, BorrowStatus.CANCELLED);
     }
 
     /** Tự động hủy các phiếu chờ cọc quá thời gian giữ chỗ (mặc định 24 giờ). */
@@ -298,14 +336,15 @@ public class BorrowService {
         for (Borrow candidate : expired) {
             Borrow locked = borrowRepository.findByIdForUpdate(candidate.getId()).orElse(null);
             if (locked != null && locked.getStatus() == BorrowStatus.PENDING_DEPOSIT) {
-                cancelLocked(locked);
+                releaseAndFinish(locked, BorrowStatus.CANCELLED);
                 count++;
             }
         }
         return count;
     }
 
-    private void cancelLocked(Borrow borrow) {
+    /** Giải phóng bản sao đang giữ chỗ, hủy các cuốn PENDING và đặt trạng thái cuối cho phiếu. */
+    private void releaseAndFinish(Borrow borrow, BorrowStatus finalStatus) {
         for (BorrowItem item : borrow.getItems()) {
             if (item.getStatus() == BorrowItemStatus.PENDING) {
                 item.setStatus(BorrowItemStatus.CANCELLED);
@@ -316,7 +355,7 @@ public class BorrowService {
                 }
             }
         }
-        borrow.setStatus(BorrowStatus.CANCELLED);
+        borrow.setStatus(finalStatus);
     }
 
     // =====================================================================
@@ -535,7 +574,8 @@ public class BorrowService {
         long returned = borrowRepository.countByStatus(BorrowStatus.RETURNED);
 
         return new BorrowStats(
-                borrowRepository.countByStatusNot(BorrowStatus.CANCELLED),
+                borrowRepository.countByStatusNotIn(
+                        List.of(BorrowStatus.CANCELLED, BorrowStatus.REJECTED)),
                 pendingDeposit,
                 borrowing,
                 overdue,
@@ -717,14 +757,16 @@ public class BorrowService {
         boolean overdue = overdueDays > 0;
 
         String statusLabel = switch (itemStatus) {
-            case PENDING -> "Chờ thanh toán cọc";
+            case PENDING -> borrowStatus == BorrowStatus.PENDING_APPROVAL
+                    ? "Chờ duyệt" : "Chờ thanh toán cọc";
             case BORROWING -> overdue
                     ? "Quá hạn (" + overdueDays + " ngày)" : "Đang mượn";
             case RETURNED -> overdue
                     ? "Đã trả (trễ " + overdueDays + " ngày)" : "Đã trả";
             case LOST -> overdue
                     ? "Mất (quá hạn " + overdueDays + " ngày)" : "Mất";
-            case CANCELLED -> "Đã hủy";
+            case CANCELLED -> borrowStatus == BorrowStatus.REJECTED
+                    ? "Đã từ chối" : "Đã hủy";
         };
 
         long fineAmount;

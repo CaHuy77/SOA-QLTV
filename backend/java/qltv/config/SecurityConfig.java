@@ -64,9 +64,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/borrows", "/borrows/**")
                     .authenticated()
 
-                // Độc giả được tự thanh toán cọc / hủy phiếu chờ cọc của chính mình
-                // (controller kiểm tra quyền sở hữu); các POST còn lại chỉ ADMIN/LIBRARIAN.
-                .requestMatchers(HttpMethod.POST, "/borrows/*/pay", "/borrows/*/cancel")
+                // Độc giả được tự thanh toán cọc / hủy phiếu chờ cọc / gửi yêu cầu mượn sách
+                // (controller kiểm tra quyền sở hữu và vai trò); các POST còn lại chỉ ADMIN/LIBRARIAN.
+                .requestMatchers(HttpMethod.POST,
+                        "/borrows/*/pay", "/borrows/*/cancel", "/borrows/request")
                     .authenticated()
                 .requestMatchers(HttpMethod.POST, "/borrows/**")
                     .hasAnyRole("ADMIN", "LIBRARIAN")

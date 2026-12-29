@@ -114,6 +114,51 @@ class BorrowServiceTest {
     }
 
     @Test
+    void requestBorrow_createsSelfRequestWithoutLibrarian() {
+        Reader reader = activeReader(true, true);
+        when(readerRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(reader));
+        when(borrowRepository.existsByReaderIdAndStatusInAndDueDateBefore(eq(1L), anyList(), any()))
+                .thenReturn(false);
+        when(borrowItemRepository.countActiveByReader(eq(1L), anyCollection())).thenReturn(0L);
+
+        Book book = new Book();
+        book.setId(10L);
+        book.setTitle("Lập trình Java");
+        when(bookRepository.findById(10L)).thenReturn(Optional.of(book));
+
+        BookCopy copy = copy(100L, 10L, CopyStatus.AVAILABLE);
+        when(bookCopyRepository.findFirstByBookIdAndStatusOrderByIdAsc(10L, CopyStatus.AVAILABLE))
+                .thenReturn(Optional.of(copy));
+
+        when(borrowRepository.save(any(Borrow.class))).thenAnswer(inv -> {
+            Borrow b = inv.getArgument(0);
+            b.setId(77L);
+            return b;
+        });
+
+        Long id = service.requestBorrow(1L, 10L);
+
+        assertThat(id).isEqualTo(77L);
+        ArgumentCaptor<Borrow> captor = ArgumentCaptor.forClass(Borrow.class);
+        verify(borrowRepository).save(captor.capture());
+        Borrow saved = captor.getValue();
+        assertThat(saved.getLibrarianId()).isNull();
+        assertThat(saved.getReaderId()).isEqualTo(1L);
+        assertThat(saved.getStatus()).isEqualTo(BorrowStatus.PENDING_APPROVAL);
+        assertThat(saved.getDepositAmount()).isEqualByComparingTo("100000");
+        assertThat(saved.getItems()).hasSize(1);
+        assertThat(saved.getItems().get(0).getStatus()).isEqualTo(BorrowItemStatus.PENDING);
+        assertThat(copy.getStatus()).isEqualTo(CopyStatus.RESERVED);
+    }
+
+    @Test
+    void requestBorrow_rejectsMissingBook() {
+        assertThatThrownBy(() -> service.requestBorrow(1L, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Không xác định được sách");
+    }
+
+    @Test
     void createBorrow_rejectsLockedAccount() {
         Reader reader = activeReader(true, false);
         when(readerRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(reader));
@@ -220,8 +265,98 @@ class BorrowServiceTest {
     }
 
     // ------------------------------------------------------------------
+    // Duyệt / từ chối yêu cầu mượn của độc giả
+    // ------------------------------------------------------------------
+
+    @Test
+    void approveBorrowRequest_movesPendingApprovalToPendingDeposit() {
+        Borrow borrow = pendingBorrow(5L, 1L, 1);
+        borrow.setStatus(BorrowStatus.PENDING_APPROVAL);
+        borrow.setLibrarianId(null);
+        when(borrowRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(borrow));
+
+        service.approveBorrowRequest(5L);
+
+        assertThat(borrow.getStatus()).isEqualTo(BorrowStatus.PENDING_DEPOSIT);
+        assertThat(borrow.getDepositStatus()).isEqualTo(DepositStatus.UNPAID);
+        assertThat(borrow.getItems().get(0).getStatus()).isEqualTo(BorrowItemStatus.PENDING);
+        verify(bookCopyRepository, never()).save(any());
+    }
+
+    @Test
+    void approveBorrowRequest_rejectsNonPendingApproval() {
+        Borrow borrow = pendingBorrow(5L, 1L, 1);
+        when(borrowRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(borrow));
+
+        assertThatThrownBy(() -> service.approveBorrowRequest(5L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("chờ duyệt");
+
+        assertThat(borrow.getStatus()).isEqualTo(BorrowStatus.PENDING_DEPOSIT);
+    }
+
+    @Test
+    void rejectBorrowRequest_releasesCopyAndMarksRejected() {
+        Borrow borrow = pendingBorrow(5L, 1L, 1);
+        borrow.setStatus(BorrowStatus.PENDING_APPROVAL);
+        borrow.setLibrarianId(null);
+        BookCopy copy = copy(100L, 10L, CopyStatus.RESERVED);
+        when(borrowRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(borrow));
+        when(bookCopyRepository.findById(100L)).thenReturn(Optional.of(copy));
+
+        service.rejectBorrowRequest(5L);
+
+        assertThat(borrow.getStatus()).isEqualTo(BorrowStatus.REJECTED);
+        assertThat(borrow.getItems().get(0).getStatus()).isEqualTo(BorrowItemStatus.CANCELLED);
+        assertThat(copy.getStatus()).isEqualTo(CopyStatus.AVAILABLE);
+        assertThat(borrow.getDepositStatus()).isEqualTo(DepositStatus.UNPAID);
+    }
+
+    @Test
+    void rejectBorrowRequest_rejectsNonPendingApproval() {
+        Borrow borrow = pendingBorrow(5L, 1L, 1);
+        when(borrowRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(borrow));
+
+        assertThatThrownBy(() -> service.rejectBorrowRequest(5L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("chờ duyệt");
+
+        assertThat(borrow.getStatus()).isEqualTo(BorrowStatus.PENDING_DEPOSIT);
+    }
+
+    @Test
+    void confirmDepositPaid_rejectsNotYetApprovedRequest() {
+        Borrow borrow = pendingBorrow(5L, 1L, 1);
+        borrow.setStatus(BorrowStatus.PENDING_APPROVAL);
+        borrow.setLibrarianId(null);
+        when(borrowRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(borrow));
+
+        assertThatThrownBy(() -> service.confirmDepositPaid(5L, 100_000L, "TX-001"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("không ở trạng thái chờ thanh toán cọc");
+
+        assertThat(borrow.getStatus()).isEqualTo(BorrowStatus.PENDING_APPROVAL);
+        assertThat(borrow.getDepositStatus()).isEqualTo(DepositStatus.UNPAID);
+    }
+
+    // ------------------------------------------------------------------
     // Hủy phiếu chờ cọc
     // ------------------------------------------------------------------
+
+    @Test
+    void cancelPendingBorrow_allowsOwnerToCancelPendingApproval() {
+        Borrow borrow = pendingBorrow(5L, 1L, 1);
+        borrow.setStatus(BorrowStatus.PENDING_APPROVAL);
+        BookCopy copy = copy(100L, 10L, CopyStatus.RESERVED);
+        when(borrowRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(borrow));
+        when(bookCopyRepository.findById(100L)).thenReturn(Optional.of(copy));
+
+        service.cancelPendingBorrow(5L, 1L, false);
+
+        assertThat(borrow.getStatus()).isEqualTo(BorrowStatus.CANCELLED);
+        assertThat(borrow.getItems().get(0).getStatus()).isEqualTo(BorrowItemStatus.CANCELLED);
+        assertThat(copy.getStatus()).isEqualTo(CopyStatus.AVAILABLE);
+    }
 
     @Test
     void cancelPendingBorrow_releasesReservedCopy() {

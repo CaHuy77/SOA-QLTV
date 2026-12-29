@@ -130,10 +130,10 @@ CREATE TABLE book_copies (
 CREATE TABLE borrows (
     id              BIGINT         NOT NULL AUTO_INCREMENT PRIMARY KEY,
     reader_id       BIGINT         NOT NULL,
-    librarian_id    BIGINT         NOT NULL,                -- thủ thư lập phiếu (accounts.id)
+    librarian_id    BIGINT         NULL,                    -- thủ thư lập phiếu (accounts.id); null nếu độc giả tự gửi yêu cầu
     borrow_date     DATE           NULL,                    -- null khi phiếu chờ thanh toán cọc
     due_date        DATE           NULL,                    -- gán khi thanh toán cọc thành công
-    status          VARCHAR(20)    NOT NULL DEFAULT 'PENDING_DEPOSIT',
+    status          VARCHAR(20)    NOT NULL DEFAULT 'PENDING_DEPOSIT', -- PENDING_APPROVAL / PENDING_DEPOSIT / BORROWING / OVERDUE / RETURNED / CANCELLED / REJECTED
     deposit_amount  DECIMAL(10,2)  NOT NULL DEFAULT 0,      -- 100.000đ/cuốn
     deposit_status  VARCHAR(20)    NOT NULL DEFAULT 'UNPAID',
     paid_at         DATETIME       NULL,
@@ -145,7 +145,7 @@ CREATE TABLE borrows (
 
     CONSTRAINT fk_borrows_reader    FOREIGN KEY (reader_id)    REFERENCES readers (id),
     CONSTRAINT fk_borrows_librarian FOREIGN KEY (librarian_id) REFERENCES accounts (id),
-    CONSTRAINT chk_borrows_status CHECK (status IN ('PENDING_DEPOSIT', 'BORROWING', 'RETURNED', 'OVERDUE', 'CANCELLED')),
+    CONSTRAINT chk_borrows_status CHECK (status IN ('PENDING_APPROVAL', 'PENDING_DEPOSIT', 'BORROWING', 'RETURNED', 'OVERDUE', 'CANCELLED', 'REJECTED')),
     CONSTRAINT chk_borrows_deposit_status CHECK (deposit_status IN ('UNPAID', 'PAID', 'REFUNDED', 'PARTIALLY_REFUNDED', 'FORFEITED')),
     CONSTRAINT chk_borrows_dates  CHECK (borrow_date IS NULL OR due_date IS NULL OR due_date >= borrow_date),
     CONSTRAINT chk_borrows_deposit CHECK (deposit_amount >= 0 AND deducted_amount >= 0 AND refund_amount >= 0),

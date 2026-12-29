@@ -72,6 +72,9 @@ public class BookPageAdvice {
         model.addAttribute("data", data);
         model.addAttribute("copyCounts", borrowService.copyCountsOf(
                 data.getContent().stream().map(Book::getId).toList()));
+        model.addAttribute("depositPerItem", borrowService.getDepositPerItem());
+        model.addAttribute("loanDays", borrowService.getLoanDays());
+        model.addAttribute("maxActiveItems", borrowService.getMaxActiveItems());
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("categoryId", categoryId);
         model.addAttribute("publishYear", publishYear);

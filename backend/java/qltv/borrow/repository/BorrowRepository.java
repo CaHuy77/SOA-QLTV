@@ -106,4 +106,6 @@ public interface BorrowRepository extends JpaRepository<Borrow, Long> {
     long countByStatus(BorrowStatus status);
 
     long countByStatusNot(BorrowStatus status);
+
+    long countByStatusNotIn(Collection<BorrowStatus> statuses);
 }
